@@ -26,6 +26,13 @@ still applies, with these additions:
 - **No AI, no cloud** still holds. Layout needs neither. Google Docs input is a `.docx`
   download, never the Google API.
 - **License.** Keep Josh Smith's MIT copyright line in `LICENSE`.
+- **Branding.** Kindling's artwork (Press: `static/brand/`, favicons, app icons) has no
+  licence, so the app shows Arnora Writer's own placeholder art from `static/arnora/`
+  (generated, original) and its own `src-tauri/icons/`. Never run
+  `sync:design-system -- --with-app-icons`: it would put Kindling's icons back. Interface
+  copy is renamed by `brand()` (`src/lib/arnora/brand.ts`), hooked once into the i18n
+  layer, so don't edit "kindling" out of the locale catalogs. Version numbers are Arnora
+  Writer's own, starting at 0.1.0.
 - **Scope.** Arnora Writer adds a Publish workspace (print PDF via Typst, retail EPUB 3).
   It does layout only, never prose editing. The full plan, with phases, is `PLAN.md` at
   the repo root. Start a phase with "Implement Phase N from PLAN.md."
@@ -119,7 +126,7 @@ npm run lint             # eslint src/
 npm run format:check     # prettier check
 npm run sync:design-system   # sync Press from the sibling press repo (../press)
 npm run check:design-system  # fail if a synced file or generated bridge drifted
-# Add -- --with-app-icons when the canonical app-icon master changes.
+# Arnora Writer: never add -- --with-app-icons (it restores Kindling's icons).
 
 cd src-tauri && cargo test --all-features                                  # Rust tests
 cd src-tauri && cargo clippy --all-targets --all-features -- -D warnings   # Rust lint
@@ -158,8 +165,8 @@ shadows are for floating layers and the mounted manuscript sheet only.
 
 Use token-backed utilities from the generated Tailwind bridge. Never free-hand a
 hex, font family, font size, z-index or reduced text opacity in app UI. The
-brand name is always lowercase `kindling` in displayed copy (release asset
-filenames and the `Kindling` productName stay as they are). Verify shared-style
+brand name is always lowercase `kindling` in Kindling's catalogs; in this fork
+`brand()` shows it as `Arnora Writer`, and new fork copy writes `Arnora Writer`. Verify shared-style
 changes through computed styles in both themes because component-scoped Svelte
 CSS can win the cascade.
 

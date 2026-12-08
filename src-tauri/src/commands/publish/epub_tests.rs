@@ -884,20 +884,24 @@ fn the_sample_passes_epubcheck() {
 fn write_sample() {
     let dir = std::env::var("ARNORA_SAMPLE_DIR").expect("set ARNORA_SAMPLE_DIR");
     let dir = std::path::Path::new(&dir);
-    let pkg = sample(|e| {
-        e.settings
-            .preset_overrides
-            .insert("drop_cap".into(), serde_json::Value::Bool(true));
-        e.settings.ebook.cover_image_path = std::env::var("ARNORA_SAMPLE_COVER").ok();
-    });
-    write_epub(
-        &pkg,
-        &dir.join("stargazer-sample.epub").display().to_string(),
-    )
-    .unwrap();
-    std::fs::write(dir.join("stargazer-preview.html"), preview_html(&pkg)).unwrap();
-    if let Some(o) = pkg.assets.iter().find(|a| a.id == "ornament") {
-        std::fs::write(dir.join("ornament.png"), &o.bytes).unwrap();
+    std::fs::create_dir_all(dir).unwrap();
+    for (id, preset, _) in crate::db::publish::builtin_presets() {
+        let slug = preset.to_lowercase();
+        let pkg = sample(|e| {
+            e.preset_id = Some(Uuid::parse_str(id).unwrap());
+            e.settings.ebook.cover_image_path = std::env::var("ARNORA_SAMPLE_COVER").ok();
+        });
+        write_epub(
+            &pkg,
+            &dir.join(format!("{slug}-sample.epub"))
+                .display()
+                .to_string(),
+        )
+        .unwrap();
+        std::fs::write(dir.join(format!("{slug}-preview.html")), preview_html(&pkg)).unwrap();
+        if let Some(o) = pkg.assets.iter().find(|a| a.id == "ornament") {
+            std::fs::write(dir.join(format!("{slug}-ornament.png")), &o.bytes).unwrap();
+        }
     }
 }
 

@@ -745,6 +745,20 @@ fn write_samples() {
         EditionKind::Ingram,
         true,
     ));
+    // The sample is too short for KDP hardcover (75 pages minimum), which
+    // preflight blocks, so the second bleed run is IngramSpark.
+    runs.push((
+        "moonfish-ingram-6x9-bleed.pdf".to_string(),
+        crate::db::publish::MOONFISH_PRESET_ID,
+        EditionKind::Ingram,
+        true,
+    ));
+    runs.push((
+        "bitterling-kdp-paperback-6x9-bleed.pdf".to_string(),
+        crate::db::publish::BITTERLING_PRESET_ID,
+        EditionKind::Paperback,
+        true,
+    ));
     for (name, preset_id, kind, bleed) in runs {
         let name = name.as_str();
         let inputs = sample(kind, |e| {

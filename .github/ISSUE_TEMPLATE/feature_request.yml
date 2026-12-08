@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for suggesting a feature! We're building Kindling to help fiction writers, and your ideas are valuable.
+        Thanks for suggesting a feature! We're building Arnora Writer to help fiction writers, and your ideas are valuable.
 
   - type: textarea
     id: problem
@@ -35,9 +35,12 @@ body:
     id: area
     attributes:
       label: Feature Area
-      description: Which part of Kindling does this relate to?
+      description: Which part of Arnora Writer does this relate to?
       options:
-        - Import (Plottr, Markdown)
+        - Publish - print PDF (KDP, IngramSpark)
+        - Publish - EPUB
+        - Publish - presets, matter or pen names
+        - Import (Word / Google Docs, Markdown, Scrivener)
         - Outline View
         - Writing/Prose Editor
         - Beat Sheet
@@ -56,7 +59,7 @@ body:
       options:
         - Nice to have
         - Would significantly improve my workflow
-        - Critical - I can't use Kindling without it
+        - Critical - I can't use Arnora Writer without it
 
   - type: textarea
     id: context

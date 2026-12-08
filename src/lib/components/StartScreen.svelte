@@ -212,7 +212,7 @@
 
   <div class="start-body">
     <div class="start-intro">
-      <h1 class="ka-sr">kindling</h1>
+      <h1 class="ka-sr">Arnora Writer</h1>
       <div class="signature">
         <figure class="brand">
           <img
