@@ -43,6 +43,11 @@ still applies, with these additions:
     Kindling's own tables for publish features.
   - `src-tauri/resources/platforms/*.toml`: platform rules (trim sizes, margin tables)
     as data, not constants.
+  - `src-tauri/resources/typst/book.typ` and `src-tauri/resources/fonts/`: the print
+    template and the bundled OFL fonts (each with its licence), compiled into the
+    binary. Typst crates are pinned with `=`; all Typst calls live in
+    `commands/publish/typst_world.rs` and `print_pdf.rs`. Book text reaches Typst only
+    as JSON data, never as markup, so it needs no escaping.
   - `src/lib/components/publish/`: the Publish workspace UI, built from Press components.
 - **Reusing Kindling helpers.** Import from `export.rs` (e.g.
   `transform_text_in_context` for smart quotes and dashes) and `parsers/html.rs`; don't
@@ -210,7 +215,7 @@ missing, so bump, generate, hand-edit and commit the section before tagging.
 ## The IPC boundary (Rust ↔ TypeScript)
 
 Rust and TypeScript are maintained independently and **nothing checks their
-agreement at build time**. Currently 189 `#[tauri::command]` functions, 188
+agreement at build time**. Currently 191 `#[tauri::command]` functions, 190
 registered (`submit_feedback` is left unregistered on purpose). Three things must line
 up for every command:
 
