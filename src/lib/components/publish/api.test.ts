@@ -24,7 +24,7 @@ it("calls each publish command with camelCase arguments", async () => {
   await publishApi.reorderMatterItems("p", "front", ["a", "b"]);
   await publishApi.listPresets();
   await publishApi.listPenNameProfiles();
-  await publishApi.createPenNameProfile("Freja");
+  await publishApi.createPenNameProfile("Mara");
   await publishApi.updatePenNameProfile(p);
   await publishApi.deletePenNameProfile("pn");
   await publishApi.getBookIr("p");
@@ -46,7 +46,7 @@ it("calls each publish command with camelCase arguments", async () => {
     ["reorder_matter_items", { projectId: "p", placement: "front", matterItemIds: ["a", "b"] }],
     ["list_presets"],
     ["list_pen_name_profiles"],
-    ["create_pen_name_profile", { penName: "Freja" }],
+    ["create_pen_name_profile", { penName: "Mara" }],
     ["update_pen_name_profile", { profile: p }],
     ["delete_pen_name_profile", { profileId: "pn" }],
     ["get_book_ir", { projectId: "p" }],

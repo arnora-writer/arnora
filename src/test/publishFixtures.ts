@@ -1,9 +1,11 @@
 /** Test data for the Publish workspace. */
 import type {
+  CoverSpec,
   Edition,
   IrBook,
   MatterItem,
   PenNameProfile,
+  PreflightIssue,
   Preset,
   PresetSettings,
   PrintPreview,
@@ -35,8 +37,8 @@ export function presetSettings(over: Partial<PresetSettings> = {}): PresetSettin
 export function preset(over: Partial<Preset> = {}): Preset {
   return {
     id: "preset-sp",
-    name: "Starling Perch",
-    imprint: "Starling Perch Books",
+    name: "Stargazer",
+    imprint: "Northlight Books",
     builtin: true,
     based_on: null,
     settings: presetSettings(),
@@ -96,8 +98,8 @@ export function matterItem(over: Partial<MatterItem> = {}): MatterItem {
 export function profile(over: Partial<PenNameProfile> = {}): PenNameProfile {
   return {
     id: "pn-1",
-    pen_name: "Freja Skogdahl",
-    imprint: "Starling Perch Books",
+    pen_name: "Mara Quill",
+    imprint: "Northlight Books",
     logo_path: null,
     copyright_template: null,
     also_by: [],
@@ -110,6 +112,44 @@ export function profile(over: Partial<PenNameProfile> = {}): PenNameProfile {
   };
 }
 
+export function coverSpec(over: Partial<CoverSpec> = {}): CoverSpec {
+  const box = (x: number, width: number) => ({ x, y: 0.125, width, height: 9 });
+  return {
+    platform: "KDP paperback",
+    caseLaminate: false,
+    title: "The Lantern Ledger",
+    author: "Mara Quill",
+    isbn: null,
+    trimWidthIn: 6,
+    trimHeightIn: 9,
+    pageCount: 300,
+    paper: "white",
+    spineWidthIn: 0.676,
+    spineExact: true,
+    spineTextAllowed: true,
+    spineTextMinPages: 80,
+    spineTextClearanceIn: 0.0625,
+    bleedIn: 0.125,
+    hingeIn: 0,
+    safeIn: 0.125,
+    fullWidthIn: 12.926,
+    fullHeightIn: 9.25,
+    fullWidthPx: 3878,
+    fullHeightPx: 2775,
+    back: box(0.125, 6),
+    spine: box(6.125, 0.676),
+    front: box(6.801, 6),
+    barcode: { x: 3.875, y: 7.675, width: 2, height: 1.2 },
+    source: "KDP Help",
+    templateNote: "Check against KDP's template.",
+    ...over,
+  };
+}
+
+export function issue(over: Partial<PreflightIssue> = {}): PreflightIssue {
+  return { severity: "warning", code: "padded", message: "A note.", page: null, ...over };
+}
+
 export function printPreview(over: Partial<PrintPreview> = {}): PrintPreview {
   return {
     pageCount: 3,
@@ -118,7 +158,8 @@ export function printPreview(over: Partial<PrintPreview> = {}): PrintPreview {
     bleed: false,
     marginsIn: { top: 0.75, bottom: 0.75, inside: 0.5, outside: 0.5 },
     passes: 1,
-    warnings: [],
+    preflight: [],
+    cover: coverSpec(),
     pages: [],
     ...over,
   };
@@ -130,8 +171,8 @@ export function page(n: number) {
 
 export const book: IrBook = {
   project_id: PROJECT_ID,
-  title: "The Starling Ledger",
-  author: "Freja Skogdahl",
+  title: "The Lantern Ledger",
+  author: "Mara Quill",
   sections: [
     { type: "part", id: "p1", title: "Part One" },
     {

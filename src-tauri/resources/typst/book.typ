@@ -11,6 +11,11 @@
 
 #let data = json("book.json")
 #let s = data.settings
+
+// Preflight markers. Rust reads their pages and positions after layout to
+// spot a heading cut off from its text, a blank scene break at a page break
+// and a chapter whose last page holds only a line or two. They draw nothing.
+#let mk(info) = [#metadata(info) <pf>]
 #let pt(x) = x * 1pt
 #let inch(x) = x * 1in
 
@@ -57,7 +62,7 @@
 // continues at full width.
 // ---------------------------------------------------------------------------
 
-#let dropcap(letter, words, lines: 3) = layout(size => {
+#let dropcap(letter, words, lines: 3, lead: false) = layout(size => {
   let pieces = words.map(w => runs(w))
   let probe = measure(text(font: s.heading_font, size: 10pt, top-edge: "cap-height", bottom-edge: "baseline", letter))
   let body-cap = measure(text(top-edge: "cap-height", bottom-edge: "baseline", "H")).height
@@ -86,7 +91,7 @@
     height: if all-fit { lines * line-pitch - gap } else { auto },
     spacing: gap,
     {
-      place(top + left, dy: 0.8em - body-cap, initial)
+      place(top + left, dy: 0.8em - body-cap, { if lead { mk((k: "text")) }; initial })
       pad(left: width, par(if all-fit { first } else { first + linebreak(justify: s.justify) }))
     },
   )
@@ -97,32 +102,33 @@
 // Blocks
 // ---------------------------------------------------------------------------
 
-#let glyph-line(glyph) = block(
+#let glyph-line(glyph, marker: none) = block(
   width: 100%,
   sticky: true,
   above: gap + line-pitch / 2,
   below: gap + line-pitch / 2,
-  align(center, text(font: s.heading_font, size: 1.3em, glyph)),
+  { marker; align(center, text(font: s.heading_font, size: 1.3em, glyph)) },
 )
 
-#let block-of(b) = {
+#let block-of(b, lead: false) = {
   if b.t == "p" {
     let amount = if b.at("indent", default: false) { indent } else { 0pt }
     let align-to = b.at("align", default: "start")
     let body = if b.at("drop", default: none) != none {
-      dropcap(b.drop, b.words)
+      dropcap(b.drop, b.words, lead: lead)
     } else {
-      par(first-line-indent: (amount: amount, all: true), runs(b.runs))
+      par(first-line-indent: (amount: amount, all: true), { if lead { mk((k: "text")) }; runs(b.runs) })
     }
     if align-to == "center" { align(center, body) } else { body }
   } else if b.t == "h" {
     block(sticky: true, above: line-pitch, below: line-pitch - gap, width: 100%, align(
       center,
-      text(font: s.heading_font, weight: "semibold", runs(b.runs)),
+      text(font: s.heading_font, weight: "semibold", { mk((k: "head")); runs(b.runs) }),
     ))
   } else if b.t == "break" {
-    if b.ornament { glyph-line(s.scene_break_glyph) } else {
-      block(sticky: true, height: body-size, above: gap, below: gap, width: 100%)
+    let marker = mk((k: "break", ornament: b.ornament))
+    if b.ornament { glyph-line(s.scene_break_glyph, marker: marker) } else {
+      block(sticky: true, height: body-size, above: gap, below: gap, width: 100%, marker)
     }
   } else if b.t == "quote" {
     pad(x: indent, b.blocks.map(block-of).join())
@@ -132,7 +138,15 @@
   }
 }
 
-#let blocks(bs) = bs.map(block-of).join()
+// The first paragraph after a heading carries a marker, so preflight can
+// tell when the two land on different pages. `lead` marks the first block.
+#let blocks(bs, lead: false) = {
+  let prev = if lead { "h" } else { none }
+  for b in bs {
+    block-of(b, lead: prev == "h")
+    prev = b.t
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Running heads and folios
@@ -224,6 +238,7 @@
   let title = if c.show_title { text(font: s.heading_font, size: 1.9em, weight: "semibold", runs(c.title_runs)) }
   let al = if s.heading_align == "left" { left } else { center }
   set par(justify: false, leading: 0.4em)
+  mk((k: "head", chapter: c.title))
   block(width: 100%, below: 2 * line-pitch, align(al, {
     if number != none { block(below: 0.9em, number) }
     if title != none { block(title) }
@@ -237,7 +252,8 @@
   [#metadata(c.title) <toc>]
   v(inch(s.chapter_sink_in))
   chapter-heading(c)
-  blocks(c.blocks)
+  blocks(c.blocks, lead: true)
+  mk((k: "end", chapter: c.title))
   mark-end
 }
 

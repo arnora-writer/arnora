@@ -4,11 +4,13 @@
 //! Each command is a thin wrapper over a function that takes a `&Connection`,
 //! so the logic is tested without a Tauri runtime.
 
+pub mod cover_spec;
 pub mod docx_import;
 pub mod epub;
 pub mod epubcheck;
 pub mod ir;
 pub mod platform;
+pub mod preflight;
 pub mod preview;
 pub mod print_layout;
 pub mod print_pdf;
@@ -441,6 +443,34 @@ pub async fn export_print_pdf(
     .map_err(|e| e.to_string())?
 }
 
+/// Lay out a print edition and write its cover-spec sheet: a full-size PDF
+/// template at `path` and a Markdown sheet beside it. Preflight errors don't
+/// stop it (the designer can start early), but the sheet says it isn't final.
+#[tauri::command]
+pub async fn export_cover_spec(
+    edition_id: String,
+    path: String,
+    state: State<'_, AppState>,
+) -> CmdResult<cover_spec::CoverSpecReport> {
+    let inputs = print_inputs(&state, &edition_id)?;
+    let timestamp = print_pdf::now_datetime();
+    tauri::async_runtime::spawn_blocking(move || write_cover_spec(&inputs, &path, timestamp))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// The work behind `export_cover_spec`, without the app state.
+pub fn write_cover_spec(
+    inputs: &print_layout::PrintInputs,
+    path: &str,
+    timestamp: typst::foundations::Datetime,
+) -> CmdResult<cover_spec::CoverSpecReport> {
+    let layout = print_pdf::lay_out_inputs(inputs)?;
+    let open_errors = preflight::error_count(&print_pdf::preflight_for(&layout, inputs)?);
+    let spec = cover_spec::for_layout(&layout, inputs)?;
+    cover_spec::write(&spec, open_errors, path, timestamp)
+}
+
 /// PNG previews of a print edition's pages (1-based; all when empty), at
 /// `pixels_per_pt` (default 1.0, i.e. 72 dpi).
 #[tauri::command]
@@ -489,12 +519,17 @@ pub async fn preview_print_edition(
 // Retail EPUB
 // ============================================================================
 
-fn epub_package(state: &State<'_, AppState>, edition_id: &str) -> CmdResult<epub::EpubPackage> {
+fn epub_package(
+    state: &State<'_, AppState>,
+    edition_id: &str,
+) -> CmdResult<(epub::EpubPackage, Vec<preflight::Issue>)> {
     use chrono::Datelike;
     let id = parse_id(edition_id)?;
     let now = chrono::Utc::now();
     let inputs = with_conn(state, |conn| epub::gather_inputs(conn, &id, now.year()))?;
-    build_epub_package(&inputs, &now.format("%Y-%m-%dT%H:%M:%SZ").to_string())
+    let pkg = build_epub_package(&inputs, &now.format("%Y-%m-%dT%H:%M:%SZ").to_string())?;
+    let issues = epub_preflight(&inputs, &pkg);
+    Ok((pkg, issues))
 }
 
 /// Read the cover, draw the ornament and build the package.
@@ -513,6 +548,22 @@ pub fn build_epub_package(
     Ok(pkg)
 }
 
+/// Preflight for an ebook: a mistyped ISBN is an error (stores reject it);
+/// the package's own warnings stay warnings. EPUBCheck runs after export.
+pub fn epub_preflight(
+    inputs: &print_layout::PrintInputs,
+    pkg: &epub::EpubPackage,
+) -> Vec<preflight::Issue> {
+    let mut issues = preflight::check_isbn(&inputs.edition, None);
+    issues.extend(pkg.warnings.iter().map(|w| preflight::Issue {
+        severity: preflight::Severity::Warning,
+        code: "epub",
+        message: w.clone(),
+        page: None,
+    }));
+    issues
+}
+
 /// The Publish workspace's ebook preview: the EPUB's own documents and
 /// stylesheet as one HTML page, plus the export warnings.
 #[derive(Debug, Clone, serde::Serialize)]
@@ -520,6 +571,8 @@ pub fn build_epub_package(
 pub struct EpubPreview {
     pub html: String,
     pub warnings: Vec<String>,
+    /// The warnings as preflight issues, plus any errors that block export.
+    pub preflight: Vec<preflight::Issue>,
     pub document_count: usize,
 }
 
@@ -528,11 +581,12 @@ pub async fn preview_epub_edition(
     edition_id: String,
     state: State<'_, AppState>,
 ) -> CmdResult<EpubPreview> {
-    let pkg = epub_package(&state, &edition_id)?;
+    let (pkg, preflight) = epub_package(&state, &edition_id)?;
     Ok(EpubPreview {
         html: epub::preview_html(&pkg),
         document_count: pkg.docs.len(),
         warnings: pkg.warnings,
+        preflight,
     })
 }
 
@@ -572,7 +626,10 @@ pub async fn export_epub(
     path: String,
     state: State<'_, AppState>,
 ) -> CmdResult<EpubReport> {
-    let pkg = epub_package(&state, &edition_id)?;
+    let (pkg, issues) = epub_package(&state, &edition_id)?;
+    if let Some(message) = preflight::blocking_message(&issues) {
+        return Err(message);
+    }
     tauri::async_runtime::spawn_blocking(move || {
         epub::write_epub(&pkg, &path)?;
         let mut report = EpubReport {

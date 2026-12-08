@@ -2,7 +2,7 @@
 //! `resources/platforms/*.toml`. They are data so they can be checked against
 //! the platforms' help pages and updated without touching layout code.
 
-use crate::db::publish::{EditionKind, MarginsIn};
+use crate::db::publish::{EditionKind, MarginsIn, Paper};
 use serde::Deserialize;
 use std::sync::OnceLock;
 
@@ -13,11 +13,57 @@ pub struct GutterBand {
     pub inside_min_in: f32,
 }
 
+/// What a cover designer needs from the platform: how the full wrap is
+/// built around the trim, how wide the spine is, and where the barcode goes.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct CoverRules {
+    /// Where the numbers come from, shown on the cover-spec sheet.
+    pub source: String,
+    /// Paperback bleed, or a case-laminate hardcover's wrap, on the top,
+    /// bottom and outside edges of the full cover.
+    pub bleed_in: f32,
+    /// Case laminate only: the hinge between the spine and each board.
+    #[serde(default)]
+    pub hinge_in: f32,
+    pub spine_per_page_white_in: f32,
+    pub spine_per_page_cream_in: f32,
+    /// Added to the per-page spine width (board thickness on a hardcover).
+    #[serde(default)]
+    pub spine_extra_in: f32,
+    /// True when the spine formula is the platform's own; false when it's an
+    /// estimate the designer must check against the platform's template.
+    pub spine_exact: bool,
+    /// Fewest pages for text on the spine.
+    pub spine_text_min_pages: u32,
+    /// Space to keep on each side of spine text.
+    pub spine_text_clearance_in: f32,
+    /// Keep text and logos this far inside the trim (and hinge).
+    pub safe_in: f32,
+    pub barcode_width_in: f32,
+    pub barcode_height_in: f32,
+    /// The barcode box's distance from the bottom trim edge.
+    pub barcode_from_bottom_in: f32,
+    /// The barcode box's distance from the spine (or hinge) on the back cover.
+    pub barcode_from_spine_in: f32,
+    /// Where to get the platform's own template to check against.
+    pub template_note: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Platform {
     pub name: String,
     pub min_pages: u32,
     pub max_pages: u32,
+    /// A lower maximum for cream paper, when the platform has one.
+    #[serde(default)]
+    pub max_pages_cream: Option<u32>,
+    /// The edition can't be uploaded without its own ISBN.
+    #[serde(default)]
+    pub isbn_required: bool,
+    /// Trim sizes the platform accepts (`6x9` form); empty accepts any.
+    #[serde(default)]
+    pub trims: Vec<String>,
+    pub cover: CoverRules,
     pub top_min_in: f32,
     pub bottom_min_in: f32,
     pub outside_min_in: f32,
@@ -106,7 +152,15 @@ impl Platform {
         out
     }
 
-    pub fn page_count_warnings(&self, pages: usize) -> Vec<String> {
+    /// The most pages this platform prints on `paper`.
+    pub fn max_pages_for(&self, paper: Paper) -> u32 {
+        match (paper, self.max_pages_cream) {
+            (Paper::Cream, Some(cream)) => cream,
+            _ => self.max_pages,
+        }
+    }
+
+    pub fn page_count_warnings(&self, pages: usize, paper: Paper) -> Vec<String> {
         let mut out = Vec::new();
         if pages < self.min_pages as usize {
             out.push(format!(
@@ -114,13 +168,43 @@ impl Platform {
                 self.name, self.min_pages
             ));
         }
-        if pages > self.max_pages as usize {
+        let max = self.max_pages_for(paper);
+        if pages > max as usize {
+            let on = if max == self.max_pages {
+                String::new()
+            } else {
+                format!(" on {} paper", paper_name(paper))
+            };
             out.push(format!(
-                "{} allows at most {} pages; this book has {pages}.",
-                self.name, self.max_pages
+                "{} allows at most {max} pages{on}; this book has {pages}.",
+                self.name
             ));
         }
         out
+    }
+
+    /// Whether the platform accepts this trim (`6x9` form, as stored).
+    pub fn accepts_trim(&self, trim_in: (f32, f32)) -> bool {
+        self.trims.is_empty()
+            || self.trims.iter().any(|t| {
+                super::parse_trim_size(t).is_some_and(|(w, h)| {
+                    (w - trim_in.0).abs() < 0.005 && (h - trim_in.1).abs() < 0.005
+                })
+            })
+    }
+
+    pub fn spine_per_page_in(&self, paper: Paper) -> f32 {
+        match paper {
+            Paper::White => self.cover.spine_per_page_white_in,
+            Paper::Cream => self.cover.spine_per_page_cream_in,
+        }
+    }
+}
+
+pub fn paper_name(paper: Paper) -> &'static str {
+    match paper {
+        Paper::White => "white",
+        Paper::Cream => "cream",
     }
 }
 
@@ -163,7 +247,19 @@ mod tests {
             assert!(p.min_pages < p.max_pages);
         }
         assert!(platform_for(EditionKind::Epub).is_none());
-        assert!(platform_for(EditionKind::Ingram).unwrap().blank_last_page);
+        let ingram = platform_for(EditionKind::Ingram).unwrap();
+        assert!(ingram.blank_last_page && ingram.isbn_required);
+        assert!(!ingram.cover.spine_exact);
+        let kdp = platform_for(EditionKind::Paperback).unwrap();
+        assert!(kdp.cover.spine_exact && !kdp.isbn_required);
+        assert_eq!(kdp.max_pages_for(Paper::Cream), 776);
+        assert_eq!(kdp.max_pages_for(Paper::White), 828);
+        assert!(kdp.accepts_trim((5.06, 7.81)));
+        let hardcover = platform_for(EditionKind::Hardcover).unwrap();
+        assert!(hardcover.accepts_trim((6.14, 9.21)));
+        assert!(!hardcover.accepts_trim((5.0, 8.0)));
+        assert_eq!(hardcover.cover.hinge_in, 0.4);
+        assert_eq!(hardcover.max_pages_for(Paper::Cream), 550);
     }
 
     #[test]
@@ -211,20 +307,21 @@ mod tests {
         assert!(w[0].contains("top margin (0.1in)") && w[0].contains("KDP hardcover"));
         assert!(w[2].contains("outside") && w[2].contains("0.375in"));
         assert!(w[3].contains("for 200 pages"));
-        assert!(p.page_count_warnings(74)[0].contains("at least 75"));
-        assert!(p.page_count_warnings(551)[0].contains("at most 550"));
-        assert!(p.page_count_warnings(200).is_empty());
+        assert!(p.page_count_warnings(74, Paper::White)[0].contains("at least 75"));
+        assert!(p.page_count_warnings(551, Paper::Cream)[0].contains("at most 550"));
+        assert!(p.page_count_warnings(200, Paper::White).is_empty());
     }
 
     #[test]
     fn bad_platform_files_are_rejected() {
         let head = "name = \"X\"\nmin_pages = 1\nmax_pages = 9\ntop_min_in = 0.1\nbottom_min_in = 0.1\noutside_min_in = 0.1\noutside_min_bleed_in = 0.1\nblank_last_page = false\n";
+        let cover = "[cover]\nsource = \"s\"\nbleed_in = 0.125\nspine_per_page_white_in = 0.002\nspine_per_page_cream_in = 0.0025\nspine_exact = true\nspine_text_min_pages = 80\nspine_text_clearance_in = 0.0625\nsafe_in = 0.125\nbarcode_width_in = 2.0\nbarcode_height_in = 1.2\nbarcode_from_bottom_in = 0.25\nbarcode_from_spine_in = 0.25\ntemplate_note = \"t\"\n";
         assert!(Platform::parse("name = 3").is_err());
-        assert!(Platform::parse(&format!("{head}gutter = []"))
+        assert!(Platform::parse(&format!("{head}gutter = []\n{cover}"))
             .unwrap_err()
             .contains("no gutter bands"));
         let unordered = format!(
-            "{head}[[gutter]]\nmax_pages = 9\ninside_min_in = 0.5\n[[gutter]]\nmax_pages = 5\ninside_min_in = 0.6\n"
+            "{head}[[gutter]]\nmax_pages = 9\ninside_min_in = 0.5\n[[gutter]]\nmax_pages = 5\ninside_min_in = 0.6\n{cover}"
         );
         assert!(Platform::parse(&unordered)
             .unwrap_err()

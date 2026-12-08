@@ -298,7 +298,7 @@ fn setup() -> (Connection, Uuid) {
     let project_id = Uuid::new_v4();
     conn.execute(
         "INSERT INTO projects (id, name, source_type, created_at, modified_at, author_pen_name)
-         VALUES (?1, 'The Book', 'Blank', datetime('now'), datetime('now'), 'Freja Skogdahl')",
+         VALUES (?1, 'The Book', 'Blank', datetime('now'), datetime('now'), 'Mara Quill')",
         params![project_id.to_string()],
     )
     .unwrap();
@@ -371,7 +371,7 @@ fn build_book_walks_parts_chapters_and_scenes() {
 
     let book = build_book(&conn, &project_id).unwrap();
     assert_eq!(book.title, "The Book");
-    assert_eq!(book.author.as_deref(), Some("Freja Skogdahl"));
+    assert_eq!(book.author.as_deref(), Some("Mara Quill"));
     assert_eq!(book.sections.len(), 3);
     assert!(matches!(&book.sections[0], Section::Part { title, .. } if title == "Part One"));
 

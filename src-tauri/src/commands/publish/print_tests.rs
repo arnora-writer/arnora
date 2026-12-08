@@ -18,8 +18,8 @@ use typst::layout::FrameItem;
 const PROSE: &[&str] = &[
     "The lamp in the bakery window had been lit before dawn, as it was every morning, and Wren watched the flour drift through its light like snow that had forgotten which way was down.",
     "She had not meant to stay. She had meant to buy one loaf, ask one question, and be gone before the bell over the door had finished ringing. But the baker had looked at her the way people look at a letter they have been expecting for years, and now the tea was poured and the question had grown teeth.",
-    "\"You came about the starlings,\" he said. It was not a question. He set a plate between them, a heel of dark bread and a knob of butter going soft at the edges. \"Everyone does, sooner or later.\"",
-    "\"I came about my grandmother,\" Wren said. \"The starlings were her idea.\"",
+    "\"You came about the lanterns,\" he said. It was not a question. He set a plate between them, a heel of dark bread and a knob of butter going soft at the edges. \"Everyone does, sooner or later.\"",
+    "\"I came about my grandmother,\" Wren said. \"The lanterns were her idea.\"",
     "Outside, the first cart rattled over the cobbles toward the market square. A dog barked twice and thought better of a third. The baker turned his cup a quarter-turn on its saucer, then another, as if he could wind the morning back to a place where he had not yet opened the door.",
     "\"Your grandmother,\" he said at last, \"owed the river a favour. Rivers keep better accounts than banks, and they never forgive a debt. They only wait.\"",
     "Wren thought of the ledger in the attic, its pages swollen with damp, every entry written in the same careful brown ink: <em>one feather, one song, one promise kept</em>. She had taken it for a list of birds. She had taken a great many things for something simpler than they were.",
@@ -42,7 +42,7 @@ fn setup() -> (Connection, Uuid) {
     let project_id = Uuid::new_v4();
     conn.execute(
         "INSERT INTO projects (id, name, source_type, created_at, modified_at, author_pen_name)
-         VALUES (?1, 'The Starling Ledger', 'Blank', datetime('now'), datetime('now'), 'Freja Skogdahl')",
+         VALUES (?1, 'The Lantern Ledger', 'Blank', datetime('now'), datetime('now'), 'Mara Quill')",
         params![project_id.to_string()],
     )
     .unwrap();
@@ -115,29 +115,28 @@ fn seed_matter(conn: &Connection, project_id: Uuid) {
         project_id,
         MatterKind::Acknowledgments,
         0,
-        "<p>Thanks to everyone who read the early drafts, and to the starlings, who were patient.</p>",
+        "<p>Thanks to everyone who read the early drafts, and to the lanterns, who were patient.</p>",
     );
     add_matter(conn, project_id, MatterKind::AboutAuthor, 1, "");
 }
 
 fn seed_profile(conn: &Connection) -> Uuid {
-    let mut profile = PenNameProfile::new("Freja Skogdahl".into());
-    profile.imprint = Some("Starling Perch Books".into());
+    let mut profile = PenNameProfile::new("Mara Quill".into());
+    profile.imprint = Some("Northlight Books".into());
     profile.also_by = vec![
         AlsoByEntry {
-            title: "The Sword She Put Down".into(),
-            series: Some("Vinland, Book One".into()),
+            title: "The Glass Orchard".into(),
+            series: Some("Orchard, Book One".into()),
             url: None,
         },
         AlsoByEntry {
-            title: "A Thread Kept".into(),
+            title: "A Lamp Left Burning".into(),
             series: None,
             url: None,
         },
     ];
-    profile.bio_html = Some(
-        "<p>Freja Skogdahl writes cozy fantasy from a house with too many windows.</p>".into(),
-    );
+    profile.bio_html =
+        Some("<p>Mara Quill writes cozy fantasy from a house with too many windows.</p>".into());
     insert_pen_name_profile(conn, &profile).unwrap();
     profile.id
 }
@@ -170,7 +169,7 @@ fn sample(kind: EditionKind, adjust: impl FnOnce(&mut crate::db::publish::Editio
     let profile = seed_profile(&conn);
     let id = edition(&conn, project_id, kind, |e| {
         e.pen_name_profile_id = Some(profile);
-        e.subtitle = Some("A Starling Perch Tale".into());
+        e.subtitle = Some("A Northlight Tale".into());
         e.isbn = Some("978-1-23456-789-7".into());
         adjust(e);
     });
@@ -278,14 +277,14 @@ fn sample_pages_follow_book_conventions() {
     let texts: Vec<String> = (0..layout.page_count).map(|p| page_text(doc, p)).collect();
 
     // Page 1 is the half-title, page 2 the also-by list, page 3 the title.
-    assert!(squash(&texts[0]).contains("TheStarlingLedger"));
+    assert!(squash(&texts[0]).contains("TheLanternLedger"));
     assert!(texts[1].contains("Also by"));
-    assert!(squash(&texts[1]).contains("ThreadKept"));
-    assert!(squash(&texts[2]).contains("StarlingPerchTale"));
+    assert!(squash(&texts[1]).contains("LampLeftBurning"));
+    assert!(squash(&texts[2]).contains("NorthlightTale"));
     // Copyright on the back of the title page, filled from the profile.
     assert!(texts[3].contains("2026"));
     assert!(texts[3].contains("978-1-23456-789-7"));
-    assert!(squash(&texts[3]).contains("PublishedbyStarlingPerchBooks"));
+    assert!(squash(&texts[3]).contains("PublishedbyNorthlightBooks"));
 
     // The contents page lists chapters with arabic page numbers.
     let contents = texts.iter().position(|t| t.contains("Contents")).unwrap();
@@ -309,12 +308,12 @@ fn sample_pages_follow_book_conventions() {
     let second = part_one + 3;
     let t = squash(&texts[second]);
     assert!(
-        t.contains("FrejaSkogdahl") || t.contains("TheStarlingLedger"),
+        t.contains("MaraQuill") || t.contains("TheLanternLedger"),
         "running head on page {}: {t}",
         second + 1
     );
     // Chapter openers carry no running head.
-    assert!(!squash(&texts[part_one + 2]).contains("FrejaSkogdahl"));
+    assert!(!squash(&texts[part_one + 2]).contains("MaraQuill"));
 }
 
 #[test]
@@ -377,11 +376,21 @@ fn custom_margins_compile_once_and_warn_below_the_minimum() {
     let layout = lay_out_inputs(&inputs).unwrap();
     assert_eq!(layout.passes, 1);
     assert_eq!(layout.doc.settings.margins_in.top, 0.2);
-    assert!(layout.warnings.iter().any(|w| w.contains("top margin")));
-    assert!(layout
-        .warnings
+    let issues = preflight_for(&layout, &inputs).unwrap();
+    let margins: Vec<_> = issues.iter().filter(|i| i.code == "margin").collect();
+    assert!(margins.iter().any(|i| i.message.contains("top margin")));
+    assert!(margins
         .iter()
-        .any(|w| w.contains("inside (gutter)")));
+        .any(|i| i.message.contains("inside (gutter)")));
+    assert!(margins
+        .iter()
+        .all(|i| i.severity == preflight::Severity::Error));
+    // Errors stop the export before a file is written.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("book.pdf");
+    let err = write_print_pdf(&inputs, path.to_str().unwrap(), fixed_time()).unwrap_err();
+    assert!(err.starts_with("Preflight found"), "{err}");
+    assert!(!path.exists());
 }
 
 #[test]
@@ -389,14 +398,14 @@ fn short_books_warn_about_the_page_minimum() {
     let (conn, project_id) = setup();
     seed_book(&conn, project_id, 1, 1, 2);
     let id = edition(&conn, project_id, EditionKind::Hardcover, |_| {});
-    let layout = lay_out_inputs(&gather_inputs(&conn, &id, YEAR).unwrap()).unwrap();
+    let inputs = gather_inputs(&conn, &id, YEAR).unwrap();
+    let layout = lay_out_inputs(&inputs).unwrap();
+    let issues = preflight_for(&layout, &inputs).unwrap();
     assert!(
-        layout
-            .warnings
+        issues
             .iter()
-            .any(|w| w.contains("at least 75 pages")),
-        "{:?}",
-        layout.warnings
+            .any(|i| i.code == "page-count" && i.message.contains("at least 75 pages")),
+        "{issues:?}"
     );
 }
 
@@ -565,7 +574,7 @@ fn gather_inputs_rejects_what_cant_be_printed() {
     assert!(gather_inputs(&conn, &no_trim.id, YEAR)
         .unwrap_err()
         .contains("should look like"));
-    // No preset chosen: Starling Perch.
+    // No preset chosen: Stargazer.
     let default_preset = edition(&conn, project_id, EditionKind::Paperback, |e| {
         e.preset_id = None
     });
@@ -574,12 +583,44 @@ fn gather_inputs_rejects_what_cant_be_printed() {
 }
 
 #[test]
-fn presets_with_fonts_not_bundled_say_so() {
+fn every_builtin_preset_lays_out_with_bundled_fonts() {
+    let (conn, project_id) = setup();
+    seed_book(&conn, project_id, 1, 2, 3);
+    for (preset_id, name, _) in crate::db::publish::builtin_presets() {
+        let id = edition(&conn, project_id, EditionKind::Paperback, |e| {
+            e.preset_id = Some(Uuid::parse_str(preset_id).unwrap())
+        });
+        let layout = lay_out_inputs(&gather_inputs(&conn, &id, YEAR).unwrap())
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert!(layout.warnings.is_empty(), "{name}: {:?}", layout.warnings);
+        assert!(layout.page_count > 0, "{name}");
+        let inputs = gather_inputs(&conn, &id, YEAR).unwrap();
+        let issues = preflight_for(&layout, &inputs).unwrap();
+        assert!(
+            issues
+                .iter()
+                .all(|i| i.code == "page-count" || i.severity == preflight::Severity::Warning),
+            "{name}: {issues:?}"
+        );
+        assert!(
+            !issues
+                .iter()
+                .any(|i| i.code.starts_with("font") || i.code == "missing-glyph"),
+            "{name}: {issues:?}"
+        );
+    }
+}
+
+#[test]
+fn fonts_that_are_not_bundled_say_so() {
     let (conn, project_id) = setup();
     seed_book(&conn, project_id, 1, 1, 2);
-    let greyfin = Uuid::parse_str(crate::db::publish::GREYFIN_PRESET_ID).unwrap();
+    let moonfish = Uuid::parse_str(crate::db::publish::MOONFISH_PRESET_ID).unwrap();
     let id = edition(&conn, project_id, EditionKind::Paperback, |e| {
-        e.preset_id = Some(greyfin)
+        e.preset_id = Some(moonfish);
+        e.settings
+            .preset_overrides
+            .insert("body_font".into(), serde_json::json!("Crimson Pro"));
     });
     let err = lay_out_inputs(&gather_inputs(&conn, &id, YEAR).unwrap())
         .err()
@@ -593,12 +634,12 @@ fn edition_title_and_profile_override_the_project() {
         e.title = Some("  The Ledger  ".into())
     });
     assert_eq!(inputs.title(), "The Ledger");
-    assert_eq!(inputs.author(), "Freja Skogdahl");
+    assert_eq!(inputs.author(), "Mara Quill");
     let mut bare = inputs.clone();
     bare.edition.title = Some("   ".into());
     bare.profile = None;
-    assert_eq!(bare.title(), "The Starling Ledger");
-    assert_eq!(bare.author(), "Freja Skogdahl");
+    assert_eq!(bare.title(), "The Lantern Ledger");
+    assert_eq!(bare.author(), "Mara Quill");
     bare.book.author = None;
     assert_eq!(bare.author(), "");
 }
@@ -688,19 +729,37 @@ fn write_samples() {
     let dir = std::env::var("ARNORA_SAMPLE_DIR").expect("set ARNORA_SAMPLE_DIR");
     let dir = std::path::Path::new(&dir);
     std::fs::create_dir_all(dir).unwrap();
-    for (name, kind, bleed) in [
-        (
-            "starling-perch-kdp-paperback-6x9.pdf",
+    let mut runs = vec![];
+    for (id, preset, _) in crate::db::publish::builtin_presets() {
+        let slug = preset.to_lowercase();
+        runs.push((
+            format!("{slug}-kdp-paperback-6x9.pdf"),
+            id,
             EditionKind::Paperback,
             false,
-        ),
-        (
-            "starling-perch-ingram-6x9-bleed.pdf",
-            EditionKind::Ingram,
-            true,
-        ),
-    ] {
-        let inputs = sample(kind, |e| e.settings.bleed = bleed);
+        ));
+    }
+    runs.push((
+        "stargazer-ingram-6x9-bleed.pdf".to_string(),
+        crate::db::publish::STARGAZER_PRESET_ID,
+        EditionKind::Ingram,
+        true,
+    ));
+    for (name, preset_id, kind, bleed) in runs {
+        let name = name.as_str();
+        let inputs = sample(kind, |e| {
+            e.settings.bleed = bleed;
+            e.preset_id = Some(Uuid::parse_str(preset_id).unwrap());
+        });
+        let cover = crate::commands::publish::write_cover_spec(
+            &inputs,
+            dir.join(name.replace(".pdf", "-cover-spec.pdf"))
+                .to_str()
+                .unwrap(),
+            now_datetime(),
+        )
+        .unwrap();
+        println!("{}", cover.pdf_path);
         let report =
             write_print_pdf(&inputs, dir.join(name).to_str().unwrap(), now_datetime()).unwrap();
         println!("{name}: {report:?}");
@@ -716,4 +775,132 @@ fn write_samples() {
             std::fs::write(dir.join(format!("{name}-p{:02}.png", page.page)), png).unwrap();
         }
     }
+}
+
+// ----------------------------------------------------------------------------
+// Preflight on real layouts
+// ----------------------------------------------------------------------------
+
+fn codes(inputs: &PrintInputs) -> Vec<&'static str> {
+    let layout = lay_out_inputs(inputs).unwrap();
+    preflight_for(&layout, inputs)
+        .unwrap()
+        .into_iter()
+        .map(|i| i.code)
+        .collect()
+}
+
+#[test]
+fn the_sample_passes_preflight_in_every_print_kind() {
+    for kind in [EditionKind::Paperback, EditionKind::Ingram] {
+        let inputs = sample(kind, |e| e.settings.bleed = kind == EditionKind::Ingram);
+        let layout = lay_out_inputs(&inputs).unwrap();
+        let issues = preflight_for(&layout, &inputs).unwrap();
+        assert_eq!(preflight::error_count(&issues), 0, "{kind:?}: {issues:?}");
+        // The report carries the warnings along.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("book.pdf");
+        let report = write_print_pdf(&inputs, path.to_str().unwrap(), fixed_time()).unwrap();
+        assert_eq!(report.preflight, issues);
+    }
+    // IngramSpark pads to a blank last page, and says so.
+    assert!(codes(&sample(EditionKind::Ingram, |_| {})).contains(&"padded"));
+}
+
+#[test]
+fn a_glyph_the_font_lacks_is_an_error() {
+    let inputs = sample(EditionKind::Paperback, |e| {
+        e.preset_id = Some(Uuid::parse_str(crate::db::publish::BITTERLING_PRESET_ID).unwrap());
+        e.settings
+            .preset_overrides
+            .insert("scene_break_glyph".into(), serde_json::json!("\u{273F}"));
+    });
+    let layout = lay_out_inputs(&inputs).unwrap();
+    let issues = preflight_for(&layout, &inputs).unwrap();
+    let missing = issues
+        .iter()
+        .find(|i| i.code == "missing-glyph")
+        .unwrap_or_else(|| panic!("{issues:?}"));
+    assert_eq!(missing.severity, preflight::Severity::Error);
+    assert!(missing.message.contains("\u{273F}") && missing.message.contains("Literata"));
+    assert!(missing.page.is_some());
+}
+
+#[test]
+fn a_chapter_heading_pushed_away_from_its_text_is_a_warning() {
+    // A sink this deep leaves room for the heading but not its first line.
+    let inputs = sample(EditionKind::Paperback, |e| {
+        e.settings
+            .preset_overrides
+            .insert("chapter_sink_in".into(), serde_json::json!(6.6));
+    });
+    assert!(
+        codes(&inputs).contains(&"heading-split"),
+        "{:?}",
+        codes(&inputs)
+    );
+}
+
+#[test]
+fn platform_rules_are_errors_and_settings_are_warnings() {
+    // KDP hardcovers don't come in 5x8; IngramSpark needs an ISBN.
+    let hc = codes(&sample(EditionKind::Hardcover, |e| {
+        e.trim_size = Some("5x8".into())
+    }));
+    assert!(hc.contains(&"trim"), "{hc:?}");
+    let ingram = codes(&sample(EditionKind::Ingram, |e| e.isbn = None));
+    assert!(ingram.contains(&"isbn-missing"), "{ingram:?}");
+    let typo = codes(&sample(EditionKind::Paperback, |e| {
+        e.isbn = Some("978-1-23456-789-0".into())
+    }));
+    assert!(typo.contains(&"isbn-invalid"), "{typo:?}");
+    let small = sample(EditionKind::Paperback, |e| {
+        e.settings
+            .preset_overrides
+            .insert("body_size_pt".into(), serde_json::json!(9.0));
+    });
+    let layout = lay_out_inputs(&small).unwrap();
+    let issues = preflight_for(&layout, &small).unwrap();
+    let warn = issues.iter().find(|i| i.code == "small-body").unwrap();
+    assert_eq!(warn.severity, preflight::Severity::Warning);
+    assert!(!issues.iter().any(|i| i.code == "page-size"), "{issues:?}");
+}
+
+#[test]
+fn the_cover_spec_follows_the_laid_out_page_count() {
+    let inputs = sample(EditionKind::Paperback, |e| {
+        e.paper = Some(crate::db::publish::Paper::Cream)
+    });
+    let layout = lay_out_inputs(&inputs).unwrap();
+    let spec = super::super::cover_spec::for_layout(&layout, &inputs).unwrap();
+    assert_eq!(spec.page_count, layout.page_count);
+    assert_eq!(spec.paper, "cream");
+    assert_eq!(spec.title, "The Lantern Ledger");
+    assert_eq!(spec.isbn.as_deref(), Some("978-1-23456-789-7"));
+    assert!((spec.spine_width_in - layout.page_count as f32 * 0.0025).abs() < 0.001);
+}
+
+#[test]
+fn the_cover_spec_export_writes_both_files_and_flags_open_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    let ok = sample(EditionKind::Paperback, |_| {});
+    let report = crate::commands::publish::write_cover_spec(
+        &ok,
+        dir.path().join("ok.pdf").to_str().unwrap(),
+        fixed_time(),
+    )
+    .unwrap();
+    assert!(std::path::Path::new(&report.pdf_path).exists());
+    let md = std::fs::read_to_string(&report.markdown_path).unwrap();
+    assert!(!md.contains("Not final"), "{md}");
+    // An IngramSpark edition without an ISBN still gets a sheet, marked.
+    let open = sample(EditionKind::Ingram, |e| e.isbn = None);
+    let report = crate::commands::publish::write_cover_spec(
+        &open,
+        dir.path().join("open").to_str().unwrap(),
+        fixed_time(),
+    )
+    .unwrap();
+    let md = std::fs::read_to_string(&report.markdown_path).unwrap();
+    assert!(md.contains("1 preflight error"), "{md}");
 }

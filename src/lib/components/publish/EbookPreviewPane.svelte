@@ -1,17 +1,18 @@
 <script lang="ts">
   import { Loader2, TriangleAlert } from "lucide-svelte";
   import { publishApi } from "./api";
+  import type { PreflightIssue } from "./types";
   import { EBOOK_DEVICES, deviceWidth } from "./model";
 
   let {
     editionId,
     revision,
-    onWarnings,
+    onPreflight,
   }: {
     editionId: string;
     /** Bumped after every saved change that can change the ebook. */
     revision: number;
-    onWarnings: (warnings: string[], error: string | null) => void;
+    onPreflight: (issues: PreflightIssue[], error: string | null) => void;
   } = $props();
 
   let device = $state("ereader");
@@ -30,12 +31,12 @@
         if (!current) return;
         html = preview.html;
         error = null;
-        onWarnings(preview.warnings, null);
+        onPreflight(preview.preflight, null);
       })
       .catch((e) => {
         if (!current) return;
         error = String(e);
-        onWarnings([], error);
+        onPreflight([], error);
       })
       .finally(() => {
         if (current) loading = false;

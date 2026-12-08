@@ -1,8 +1,8 @@
 use super::*;
-use crate::commands::publish::{build_epub_package, create_edition_in};
+use crate::commands::publish::{build_epub_package, create_edition_in, epub_preflight};
 use crate::db::publish::{
     insert_matter_item, insert_pen_name_profile, update_edition, AlsoByEntry, Edition, EditionKind,
-    MatterItem, PenNameProfile, GREYFIN_PRESET_ID,
+    MatterItem, PenNameProfile, MOONFISH_PRESET_ID,
 };
 use crate::db::{initialize_schema, insert_chapter, insert_scene};
 use crate::models::{Chapter, EditorMode, Scene};
@@ -24,7 +24,7 @@ fn setup() -> (Connection, Uuid) {
     let project_id = Uuid::new_v4();
     conn.execute(
         "INSERT INTO projects (id, name, source_type, created_at, modified_at, author_pen_name)
-         VALUES (?1, 'The Starling Ledger', 'Blank', datetime('now'), datetime('now'), 'Freja Skogdahl')",
+         VALUES (?1, 'The Lantern Ledger', 'Blank', datetime('now'), datetime('now'), 'Mara Quill')",
         params![project_id.to_string()],
     )
     .unwrap();
@@ -86,7 +86,7 @@ fn seed(conn: &Connection, project_id: Uuid) {
         project_id,
         MatterKind::Acknowledgments,
         0,
-        "<p>Thanks to the starlings.</p>",
+        "<p>Thanks to the lanterns.</p>",
     );
     add_matter(conn, project_id, MatterKind::AboutAuthor, 1, "");
     add_matter(conn, project_id, MatterKind::Newsletter, 2, "");
@@ -96,22 +96,22 @@ fn seed(conn: &Connection, project_id: Uuid) {
 }
 
 fn profile(conn: &Connection) -> Uuid {
-    let mut p = PenNameProfile::new("Freja Skogdahl".into());
-    p.imprint = Some("Starling Perch Books".into());
-    p.newsletter_url = Some("freja.example/news".into());
+    let mut p = PenNameProfile::new("Mara Quill".into());
+    p.imprint = Some("Northlight Books".into());
+    p.newsletter_url = Some("mara.example/news".into());
     p.also_by = vec![
         AlsoByEntry {
-            title: "The Sword She Put Down".into(),
-            series: Some("Vinland, Book One".into()),
+            title: "The Glass Orchard".into(),
+            series: Some("Orchard, Book One".into()),
             url: Some("https://books.example/sword".into()),
         },
         AlsoByEntry {
-            title: "A Thread Kept".into(),
+            title: "A Lamp Left Burning".into(),
             series: None,
             url: Some("javascript:alert(1)".into()),
         },
     ];
-    p.bio_html = Some("<p>Freja writes cozy fantasy.</p>".into());
+    p.bio_html = Some("<p>Mara writes cozy fantasy.</p>".into());
     insert_pen_name_profile(conn, &p).unwrap();
     p.id
 }
@@ -129,7 +129,7 @@ fn sample_inputs(adjust: impl FnOnce(&mut Edition)) -> PrintInputs {
     let profile = profile(&conn);
     let id = epub_edition(&conn, project_id, |e| {
         e.pen_name_profile_id = Some(profile);
-        e.subtitle = Some("A Starling Perch Tale".into());
+        e.subtitle = Some("A Northlight Tale".into());
         e.isbn = Some("978-1-23456-789-7".into());
         e.series_name = Some("The Ledger".into());
         e.series_number = Some("2".into());
@@ -256,8 +256,8 @@ fn matter_and_chapters_carry_epub_semantics() {
     let pkg = sample(|_| {});
     let body = |id: &str| doc(&pkg, id).body.clone();
     assert!(body("front-01").contains("epub:type=\"titlepage\""));
-    assert!(body("front-01").contains("A Starling Perch Tale"));
-    assert!(body("front-01").contains("<p class=\"imprint\">Starling Perch Books</p>"));
+    assert!(body("front-01").contains("A Northlight Tale"));
+    assert!(body("front-01").contains("<p class=\"imprint\">Northlight Books</p>"));
     assert!(body("front-02").contains("epub:type=\"copyright-page\""));
     assert!(body("front-02").contains("ISBN 978-1-23456-789-7"));
     assert!(body("front-03").contains("epub:type=\"dedication\" role=\"doc-dedication\""));
@@ -266,7 +266,7 @@ fn matter_and_chapters_carry_epub_semantics() {
     assert!(body("part-01").contains("epub:type=\"part\""));
     assert!(body("chapter-001").contains("epub:type=\"chapter\" role=\"doc-chapter\""));
     assert!(body("back-01").contains("epub:type=\"acknowledgments\""));
-    assert!(body("back-02").contains("Freja writes cozy fantasy."));
+    assert!(body("back-02").contains("Mara writes cozy fantasy."));
 }
 
 #[test]
@@ -332,7 +332,7 @@ fn without_a_contents_page_the_nav_document_stands_in() {
     // No profile: the author comes from the project.
     assert!(pkg
         .opf
-        .contains("<dc:creator id=\"creator\">Freja Skogdahl</dc:creator>"));
+        .contains("<dc:creator id=\"creator\">Mara Quill</dc:creator>"));
     assert!(pkg.opf.contains(&format!(
         "<dc:identifier id=\"pub-id\">urn:uuid:{id}</dc:identifier>"
     )));
@@ -419,7 +419,7 @@ fn scene_breaks_use_an_ornament_image_with_alt_text() {
 #[test]
 fn ascii_glyphs_stay_text() {
     let pkg = sample(|e| {
-        e.preset_id = Some(Uuid::parse_str(GREYFIN_PRESET_ID).unwrap());
+        e.preset_id = Some(Uuid::parse_str(MOONFISH_PRESET_ID).unwrap());
         e.settings.preset_overrides.insert(
             "scene_break_glyph".into(),
             serde_json::Value::String("* * *".into()),
@@ -501,14 +501,14 @@ fn ebook_matter_links_to_stores_and_the_newsletter() {
         .unwrap();
     assert!(also
         .body
-        .contains("<a href=\"https://books.example/sword\"><em>The Sword She Put Down</em></a>"));
+        .contains("<a href=\"https://books.example/sword\"><em>The Glass Orchard</em></a>"));
     // An unsafe link shows the title without a link.
-    assert!(also.body.contains("<em>A Thread Kept</em>"));
+    assert!(also.body.contains("<em>A Lamp Left Burning</em>"));
     assert!(!also.body.contains("javascript"));
     let news = pkg.docs.iter().find(|d| d.title == "Newsletter").unwrap();
     assert!(news
         .body
-        .contains("<a href=\"https://freja.example/news\">sign up for the newsletter</a>"));
+        .contains("<a href=\"https://mara.example/news\">sign up for the newsletter</a>"));
 }
 
 #[test]
@@ -517,7 +517,7 @@ fn print_matter_has_no_links() {
     let doc = build_doc(&inputs, false, Target::Print);
     let json = serde_json::to_string(&doc).unwrap();
     assert!(!json.contains("\"link\""));
-    assert!(json.contains("freja.example/news"));
+    assert!(json.contains("mara.example/news"));
 }
 
 #[test]
@@ -551,13 +551,13 @@ fn opf_carries_retail_and_accessibility_metadata() {
     let opf = &pkg.opf;
     for needle in [
         "<dc:identifier id=\"pub-id\">urn:isbn:9781234567897</dc:identifier>",
-        "<dc:title id=\"title\">The Starling Ledger</dc:title>",
+        "<dc:title id=\"title\">The Lantern Ledger</dc:title>",
         "<meta refines=\"#subtitle\" property=\"title-type\">subtitle</meta>",
         "<meta refines=\"#creator\" property=\"role\" scheme=\"marc:relators\">aut</meta>",
         "<dc:language>en-GB</dc:language>",
         "xml:lang=\"en-GB\"",
-        "<dc:publisher>Starling Perch Books</dc:publisher>",
-        "<dc:rights>Copyright \u{00A9} 2026 Freja Skogdahl. All rights reserved.</dc:rights>",
+        "<dc:publisher>Northlight Books</dc:publisher>",
+        "<dc:rights>Copyright \u{00A9} 2026 Mara Quill. All rights reserved.</dc:rights>",
         "<dc:description>A baker, a river &amp; a debt.</dc:description>",
         "<dc:subject>FICTION / Fantasy / Cozy</dc:subject>",
         "<meta property=\"belongs-to-collection\" id=\"series\">The Ledger</meta>",
@@ -639,7 +639,7 @@ fn a_cover_becomes_the_first_page_and_the_cover_image() {
     assert_eq!(pkg.docs[0].id, "cover");
     assert!(pkg.docs[0]
         .body
-        .contains("alt=\"Cover of The Starling Ledger\""));
+        .contains("alt=\"Cover of The Lantern Ledger\""));
     assert!(pkg.opf.contains(
         "<item id=\"cover-image\" href=\"images/cover.jpg\" media-type=\"image/jpeg\" properties=\"cover-image\"/>"
     ));
@@ -892,11 +892,31 @@ fn write_sample() {
     });
     write_epub(
         &pkg,
-        &dir.join("starling-perch-sample.epub").display().to_string(),
+        &dir.join("stargazer-sample.epub").display().to_string(),
     )
     .unwrap();
-    std::fs::write(dir.join("starling-perch-preview.html"), preview_html(&pkg)).unwrap();
+    std::fs::write(dir.join("stargazer-preview.html"), preview_html(&pkg)).unwrap();
     if let Some(o) = pkg.assets.iter().find(|a| a.id == "ornament") {
         std::fs::write(dir.join("ornament.png"), &o.bytes).unwrap();
     }
+}
+
+#[test]
+fn ebook_preflight_turns_warnings_into_issues_and_blocks_a_bad_isbn() {
+    let inputs = sample_inputs(|e| e.isbn = Some("978-1-23456-789-0".into()));
+    let pkg = build_epub_package(&inputs, MODIFIED).unwrap();
+    let issues = epub_preflight(&inputs, &pkg);
+    assert_eq!(issues[0].code, "isbn-invalid");
+    assert!(crate::commands::publish::preflight::blocking_message(&issues).is_some());
+    assert_eq!(issues.len(), pkg.warnings.len() + 1);
+    assert!(issues[1..]
+        .iter()
+        .all(|i| i.severity == crate::commands::publish::preflight::Severity::Warning));
+    // No ISBN is fine for an ebook: the stores assign their own ids.
+    let inputs = sample_inputs(|e| e.isbn = None);
+    let pkg = build_epub_package(&inputs, MODIFIED).unwrap();
+    assert!(
+        crate::commands::publish::preflight::blocking_message(&epub_preflight(&inputs, &pkg))
+            .is_none()
+    );
 }

@@ -7,7 +7,7 @@
 - Fork Kindling and add a separate **Publish** workspace. Kindling's drafting, editorial and import features stay as they are.
 - Inputs: Word `.docx`, Google Docs (exported as `.docx`), Markdown, and Kindling or Scrivener projects.
 - Outputs for v1: KDP paperback PDF, KDP hardcover and IngramSpark PDF, and a retail EPUB 3 file for KDP, Draft2Digital, Apple and Kobo.
-- The tool only does layout, plus one-click presets for each imprint (Starling Perch, Greyfin, Larkmeadow). It does no prose editing or checking.
+- The tool only does layout, plus three generic one-click presets (Stargazer, Moonfish, Bitterling). It does no prose editing or checking.
 
 ---
 
@@ -149,7 +149,7 @@ Copy the layout of `ExportWorkspace.svelte`: **settings sidebar on the left, liv
 - **Edition switcher**: Paperback · Hardcover · IngramSpark · EPUB
 - **Book setup**: pen-name profile, title, subtitle, series and number, ISBN for each edition
 - **Matter**: front and back matter list you can drag to reorder, with templates
-- **Design**: preset picker (imprint presets) and overrides (body font and size, leading, chapter opener, drop cap on/off, ornament)
+- **Design**: preset picker (built-in presets) and overrides (body font and size, leading, chapter opener, drop cap on/off, ornament)
 - **Page** (print only): trim size, paper colour, margins (auto from platform or custom), widow/orphan strictness, hyphenation on/off
 - **Preview**: print shows rendered pages from Typst as PNG pages with facing spreads. EPUB shows a reflowable preview in an iframe with a device-width toggle (phone, e-reader, tablet).
 - **Preflight panel**: errors and warnings before export (section 4.5)
@@ -198,17 +198,19 @@ Errors block export; warnings don't.
 
 ---
 
-## 5. Imprint presets (starting points to refine with real samples)
+## 5. Built-in presets (starting points to refine with real samples)
 
 These are **placeholders**. Tune each one by exporting a real chapter from that imprint and comparing it to books on the shelf in the same genre.
 
 | Preset | Direction | Possible fonts | Details |
 |---|---|---|---|
-| **Starling Perch** (cozy fantasy, retellings) | Warm, airy, storybook | EB Garamond or Cormorant body; a soft display face for titles | Decorative drop cap, botanical scene ornament, generous chapter sink, small-caps lead-in |
-| **Greyfin Press** (paranormal romance, gothic, urban fantasy) | Darker, higher contrast, dramatic | Crimson Pro or Libre Baskerville body; a sharp display serif | Large chapter numerals, thin rules, minimal ornaments, running heads in small caps |
-| **Larkmeadow Books** (solarpunk, hopepunk) | Clean, modern, open | Literata or Spectral body; a humanist sans for headings | Left-aligned chapter heads, leaf/sun ornament, slightly looser leading |
+| **Stargazer** (cozy fantasy, retellings) | Warm, airy, storybook | EB Garamond body, Cormorant Garamond headings | Drop cap, ❦ scene ornament, generous chapter sink, small-caps lead-in |
+| **Moonfish** (paranormal, gothic, urban fantasy) | Darker, higher contrast, dramatic | Spectral body, Libre Baskerville headings | Large chapter numerals, em-dash breaks, running heads in small caps |
+| **Bitterling** (solarpunk, hopepunk, contemporary) | Clean, modern, open | Literata body and headings | Left-aligned chapter heads, ⁂ ornament, slightly looser leading |
 
-Store each preset as a Typst template plus matching EPUB CSS, kept together so they don't drift apart. Your existing `aldermark-print-production` skill already records font and margin decisions for 8×10″ non-fiction, so it can become a fourth preset (**Alvar Media / lorebooks**) later.
+The presets are generic and carry no imprint name; the imprint comes from the pen-name profile. Built-in preset ids never change, so a renamed built-in keeps every edition that uses it.
+
+Store each preset as a Typst template plus matching EPUB CSS, kept together so they don't drift apart. A fourth preset for large-format (8×10″) non-fiction could follow later.
 
 ---
 
@@ -236,7 +238,7 @@ Each phase ends with something you can run. Run phases in order; each depends on
 - Add the `typst`, `typst-pdf`, `typst-render` (for PNG previews) and `typst-assets` crates. Implement a minimal Typst `World` that serves the generated source plus bundled fonts from `resources/fonts/`.
 - `commands/publish/typst_render.rs`: IR → Typst markup with **strict escaping**, because characters like `#`, `*`, `_`, `$`, `@`, `<` and `\` are Typst syntax. Write a property test that passes random text through and checks the output text matches.
 - Two-pass compile for margins; even page count; TrimBox/BleedBox written with `lopdf`
-- One preset (Starling Perch) done well before adding the others
+- One preset (Stargazer) done well before adding the others
 - **Golden tests:** render the sample project and check page count, page size and fonts embedded. Do snapshot-diffs of selected PNG pages, reusing Kindling's `qa/visual` harness.
 
 > **Claude Code prompt:** "Implement Phase 2 from PLAN.md. Start with a spike: a Rust test that compiles a hard-coded 3-page Typst document with an embedded OFL font to PDF using the typst crates. Once that passes, build the IR→Typst renderer with escaping tests."
@@ -263,7 +265,7 @@ Each phase ends with something you can run. Run phases in order; each depends on
 
 - All the preflight rules in 4.5, driven by the platform TOML files
 - Cover-spec sheet: spine width (KDP: page count × 0.002252″ for white paper, × 0.0025″ for cream), full wrap size with 0.125″ bleed, barcode area. Export it as Markdown or PDF to send to your cover artist.
-- Greyfin and Larkmeadow presets
+- Moonfish and Bitterling presets (fonts bundled: Spectral, Libre Baskerville, Literata)
 
 ### Phase 7: Hardening and release (ongoing)
 

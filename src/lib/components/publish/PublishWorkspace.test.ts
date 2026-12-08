@@ -8,7 +8,9 @@ import type { Edition, MatterItem, PenNameProfile } from "./types";
 import {
   PROJECT_ID,
   book,
+  coverSpec,
   edition,
+  issue,
   matterItem,
   page,
   preset,
@@ -30,9 +32,9 @@ const presets = [
   preset(),
   preset({
     id: "preset-lm",
-    name: "Larkmeadow",
-    imprint: "Larkmeadow Books",
-    settings: presetSettings({ body_font: "Literata", heading_font: "Literata" }),
+    name: "Field notes",
+    imprint: null,
+    settings: presetSettings({ body_font: "Crimson Pro", heading_font: "Crimson Pro" }),
   }),
 ];
 
@@ -95,12 +97,21 @@ const handlers: Record<string, Handler> = {
   preview_print_edition: ({ pages }) =>
     printPreview({
       pageCount: 3,
-      warnings: ["KDP paperback needs at least 24 pages; this book has 3."],
+      preflight: [
+        issue({
+          code: "short-last-page",
+          message: "“One” ends with one line alone on page 3.",
+          page: 3,
+        }),
+      ],
       pages: (pages as number[]).filter((n) => n <= 3).map(page),
     }),
   preview_epub_edition: () => ({
     html: "<html><body><h1>The Bakery</h1></body></html>",
     warnings: ["No cover image. KDP takes the cover separately."],
+    preflight: [
+      issue({ code: "epub", message: "No cover image. KDP takes the cover separately." }),
+    ],
     documentCount: 3,
   }),
   export_epub: ({ path }) => ({
@@ -118,7 +129,12 @@ const handlers: Record<string, Handler> = {
     bleed: false,
     marginsIn: { top: 0.75, bottom: 0.75, inside: 0.5, outside: 0.5 },
     passes: 1,
-    warnings: [],
+    preflight: [],
+  }),
+  export_cover_spec: ({ path }) => ({
+    pdfPath: path,
+    markdownPath: String(path).replace(/\.pdf$/, ".md"),
+    spec: coverSpec(),
   }),
 };
 
@@ -167,8 +183,8 @@ async function mount() {
   const onClose = vi.fn();
   render(PublishWorkspace, {
     projectId: PROJECT_ID,
-    projectTitle: "The Starling Ledger",
-    projectAuthor: "Freja",
+    projectTitle: "The Lantern Ledger",
+    projectAuthor: "Mara",
     onClose,
   });
   await screen.findByRole("tab", { name: /KDP Paperback/ });
@@ -185,7 +201,12 @@ describe("PublishWorkspace", { timeout: 20000 }, () => {
     expect(screen.getByRole("heading", { name: "Book setup" })).toBeTruthy();
     await waitFor(() => expect(screen.getByAltText("Page 1")).toBeTruthy(), { timeout: 2000 });
     expect(screen.getByAltText("Page 3")).toBeTruthy();
-    expect(screen.getByText(/needs at least 24 pages/)).toBeTruthy();
+    expect(screen.getByText(/ends with one line alone/)).toBeTruthy();
+    expect(screen.getByText("· page 3", { exact: false })).toBeTruthy();
+    expect(screen.getByText(/1 warning\./)).toBeTruthy();
+    expect(screen.getByTestId("cover-summary").textContent).toContain(
+      "Full cover 12.926 × 9.25 in, spine 0.676 in."
+    );
     expect(screen.getByText("3 pages")).toBeTruthy();
     expect(screen.getByText("6 × 9 in")).toBeTruthy();
     // Single pages view and zoom.
@@ -354,8 +375,8 @@ describe("PublishWorkspace", { timeout: 20000 }, () => {
     await fireEvent.change(screen.getByLabelText("Imprint preset"), {
       target: { value: "preset-lm" },
     });
-    await screen.findByText(/Literata isn't bundled yet/);
-    expect(screen.getAllByRole("option", { name: "Literata (not bundled yet)" })).toHaveLength(2);
+    await screen.findByText(/Crimson Pro isn't bundled/);
+    expect(screen.getAllByRole("option", { name: "Crimson Pro (not bundled)" })).toHaveLength(2);
     await fireEvent.change(screen.getByLabelText("Body font"), {
       target: { value: "EB Garamond" },
     });
@@ -537,9 +558,11 @@ describe("PublishWorkspace", { timeout: 20000 }, () => {
     await fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
     expect(screen.getByText("Enter a pen name to continue.")).toBeTruthy();
     await fireEvent.input(screen.getByLabelText(/^Pen name/), {
-      target: { value: "Felicity Grimm" },
+      target: { value: "Ada Thorne" },
     });
-    await fireEvent.input(screen.getByLabelText("Imprint"), { target: { value: "Greyfin Press" } });
+    await fireEvent.input(screen.getByLabelText("Imprint"), {
+      target: { value: "Harbor Lane Press" },
+    });
     await fireEvent.input(screen.getByLabelText("Website"), { target: { value: "https://a.b" } });
     await fireEvent.input(screen.getByLabelText("Newsletter link"), {
       target: { value: "https://a.b/n" },
@@ -549,23 +572,23 @@ describe("PublishWorkspace", { timeout: 20000 }, () => {
     });
     await fireEvent.input(screen.getByLabelText("Author bio"), { target: { value: "Bio one" } });
     await fireEvent.input(screen.getByLabelText("Also by"), {
-      target: { value: "Resigned to Happiness | Cozy Hell" },
+      target: { value: "Quiet Hours | Hollow Lane" },
     });
     await fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
     await waitFor(() => expect(called("update_pen_name_profile")).toHaveLength(1));
     expect(called("update_pen_name_profile")[0][1].profile).toMatchObject({
-      pen_name: "Felicity Grimm",
-      imprint: "Greyfin Press",
+      pen_name: "Ada Thorne",
+      imprint: "Harbor Lane Press",
       copyright_template: "© {year} {pen_name}",
       bio_html: "<p>Bio one</p>",
-      also_by: [{ title: "Resigned to Happiness", series: "Cozy Hell", url: null }],
+      also_by: [{ title: "Quiet Hours", series: "Hollow Lane", url: null }],
     });
     // The new profile is chosen for the edition.
     await waitFor(() =>
       expect((screen.getByLabelText("Pen-name profile") as HTMLSelectElement).value).toBe("pn-2")
     );
     await fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
-    expect((screen.getByLabelText(/^Pen name/) as HTMLInputElement).value).toBe("Felicity Grimm");
+    expect((screen.getByLabelText(/^Pen name/) as HTMLInputElement).value).toBe("Ada Thorne");
     await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
     await fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
@@ -600,7 +623,7 @@ describe("PublishWorkspace", { timeout: 20000 }, () => {
     await fireEvent.click(screen.getByRole("button", { name: /Export print PDF/ }));
     expect(called("export_print_pdf")).toHaveLength(0);
     expect(vi.mocked(save).mock.calls[0][0]).toMatchObject({
-      defaultPath: "The Starling Ledger - KDP Paperback.pdf",
+      defaultPath: "The Lantern Ledger - KDP Paperback.pdf",
     });
     await fireEvent.click(screen.getByRole("button", { name: /Export print PDF/ }));
     await screen.findByText("/books/ledger.pdf");
@@ -653,8 +676,8 @@ describe("PublishWorkspace", { timeout: 20000 }, () => {
     editions = [edition({ name: "Ebook", kind: "epub", trim_size: null, paper: null })];
     render(PublishWorkspace, {
       projectId: PROJECT_ID,
-      projectTitle: "The Starling Ledger",
-      projectAuthor: "Freja",
+      projectTitle: "The Lantern Ledger",
+      projectAuthor: "Mara",
       onClose: vi.fn(),
     });
     await screen.findByRole("tab", { name: /Ebook/ });
@@ -667,7 +690,7 @@ describe("PublishWorkspace", { timeout: 20000 }, () => {
     await fireEvent.click(screen.getByRole("button", { name: /Export EPUB/ }));
     expect(called("export_epub")).toHaveLength(0);
     expect(vi.mocked(save).mock.calls[0][0]).toMatchObject({
-      defaultPath: "The Starling Ledger - Ebook.epub",
+      defaultPath: "The Lantern Ledger - Ebook.epub",
       filters: [{ name: "EPUB", extensions: ["epub"] }],
     });
     await fireEvent.click(screen.getByRole("button", { name: /Export EPUB/ }));
@@ -695,6 +718,9 @@ describe("PublishWorkspace", { timeout: 20000 }, () => {
     await fireEvent.click(screen.getByRole("button", { name: /Export EPUB/ }));
     await screen.findByText(/RSC-005/);
     expect(screen.getByTestId("epubcheck-result").textContent).toMatch(/found 1\s+error\./);
+    expect(screen.getByTestId("preflight").textContent).toContain(
+      "EPUBCheck 5.4.0 found 1 error. Stores will reject the file"
+    );
 
     overrides.export_epub = ({ path }) => ({
       path,
@@ -732,6 +758,90 @@ describe("PublishWorkspace", { timeout: 20000 }, () => {
     await waitFor(() =>
       expect(screen.getByTestId("epubcheck-result").textContent).toMatch(/1 warning to look at/)
     );
+  });
+
+  it("blocks print export on preflight errors but still exports the cover spec", async () => {
+    vi.mocked(save).mockReset();
+    vi.mocked(save)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce("/books/cover.pdf")
+      .mockResolvedValueOnce("/books/again.pdf");
+    overrides.preview_print_edition = ({ pages }) =>
+      printPreview({
+        preflight: [
+          issue({ severity: "error", code: "margin", message: "The top margin is too small." }),
+          issue({ code: "small-body", message: "Body text is 9pt." }),
+        ],
+        cover: coverSpec({ spineExact: false }),
+        pages: (pages as number[]).filter((n) => n <= 3).map(page),
+      });
+    await mount();
+    await screen.findByText("The top margin is too small.");
+    expect(screen.getByText(/1 error and 1 warning\. Errors stop the export\./)).toBeTruthy();
+    expect(screen.getByText("Fix the preflight error first.")).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: /Export print PDF/ }) as HTMLButtonElement).disabled
+    ).toBe(true);
+    expect(screen.getByTestId("cover-summary").textContent).toContain("(estimate)");
+
+    const coverButton = screen.getByRole("button", { name: /Export cover spec/ });
+    await fireEvent.click(coverButton);
+    expect(called("export_cover_spec")).toHaveLength(0);
+    expect(vi.mocked(save).mock.calls[0][0]).toMatchObject({
+      defaultPath: "The Lantern Ledger - KDP Paperback - Cover spec.pdf",
+    });
+    await fireEvent.click(coverButton);
+    await screen.findByText("/books/cover.pdf");
+    expect(called("export_cover_spec")[0][1]).toEqual({
+      editionId: "ed-1",
+      path: "/books/cover.pdf",
+    });
+    vi.mocked(revealItemInDir).mockResolvedValueOnce(undefined);
+    await fireEvent.click(screen.getByRole("button", { name: "Show file" }));
+    expect(vi.mocked(revealItemInDir)).toHaveBeenLastCalledWith("/books/cover.pdf");
+
+    overrides.export_cover_spec = () => {
+      throw "no room";
+    };
+    await fireEvent.click(coverButton);
+    await screen.findByText(/Couldn't export the cover spec: no room/);
+  });
+
+  it("shows a clean preflight and many errors in plain words", async () => {
+    overrides.preview_print_edition = ({ pages }) =>
+      printPreview({ pages: (pages as number[]).filter((n) => n <= 3).map(page) });
+    await mount();
+    await screen.findByText("No problems found.");
+    overrides.preview_print_edition = () =>
+      printPreview({
+        preflight: [
+          issue({ severity: "error", code: "a", message: "One." }),
+          issue({ severity: "error", code: "b", message: "Two.", page: 4 }),
+          issue({ code: "c", message: "Three." }),
+          issue({ code: "d", message: "Four." }),
+        ],
+      });
+    await fireEvent.click(screen.getByRole("button", { name: "Lay out again" }));
+    await screen.findByText(/2 errors and 2 warnings/);
+    expect(screen.getByText("Fix the 2 preflight errors first.")).toBeTruthy();
+  });
+
+  it("blocks an ebook with a bad ISBN and lists EPUBCheck errors in preflight", async () => {
+    overrides.preview_epub_edition = () => ({
+      html: "<html><body></body></html>",
+      warnings: [],
+      preflight: [
+        issue({ severity: "error", code: "isbn-invalid", message: "The ISBN is wrong." }),
+      ],
+      documentCount: 1,
+    });
+    await mountEbook();
+    await screen.findByText("The ISBN is wrong.");
+    expect(
+      (screen.getByRole("button", { name: /Export EPUB/ }) as HTMLButtonElement).disabled
+    ).toBe(true);
+    expect(screen.getByText("Fix the preflight error first.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Export cover spec/ })).toBeNull();
   });
 
   it("explains how to install EPUBCheck, and reports failed exports", async () => {
