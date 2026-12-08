@@ -18,16 +18,44 @@ use typst_layout::PagedDocument;
 
 pub const TEMPLATE: &str = include_str!("../../../resources/typst/book.typ");
 
-/// Bundled OFL fonts. Each family's licence is next to it in
-/// `resources/fonts/`.
-const FONT_FILES: &[&[u8]] = &[
-    include_bytes!("../../../resources/fonts/EBGaramond-Regular.ttf"),
-    include_bytes!("../../../resources/fonts/EBGaramond-Italic.ttf"),
-    include_bytes!("../../../resources/fonts/EBGaramond-Bold.ttf"),
-    include_bytes!("../../../resources/fonts/EBGaramond-BoldItalic.ttf"),
-    include_bytes!("../../../resources/fonts/CormorantGaramond-Regular.ttf"),
-    include_bytes!("../../../resources/fonts/CormorantGaramond-Italic.ttf"),
-    include_bytes!("../../../resources/fonts/CormorantGaramond-SemiBold.ttf"),
+/// Bundled OFL fonts as (file name, family, bytes). Each family's licence
+/// is next to it in `resources/fonts/`. The EPUB writer embeds these too.
+pub const FONT_ASSETS: &[(&str, &str, &[u8])] = &[
+    (
+        "EBGaramond-Regular.ttf",
+        "EB Garamond",
+        include_bytes!("../../../resources/fonts/EBGaramond-Regular.ttf"),
+    ),
+    (
+        "EBGaramond-Italic.ttf",
+        "EB Garamond",
+        include_bytes!("../../../resources/fonts/EBGaramond-Italic.ttf"),
+    ),
+    (
+        "EBGaramond-Bold.ttf",
+        "EB Garamond",
+        include_bytes!("../../../resources/fonts/EBGaramond-Bold.ttf"),
+    ),
+    (
+        "EBGaramond-BoldItalic.ttf",
+        "EB Garamond",
+        include_bytes!("../../../resources/fonts/EBGaramond-BoldItalic.ttf"),
+    ),
+    (
+        "CormorantGaramond-Regular.ttf",
+        "Cormorant Garamond",
+        include_bytes!("../../../resources/fonts/CormorantGaramond-Regular.ttf"),
+    ),
+    (
+        "CormorantGaramond-Italic.ttf",
+        "Cormorant Garamond",
+        include_bytes!("../../../resources/fonts/CormorantGaramond-Italic.ttf"),
+    ),
+    (
+        "CormorantGaramond-SemiBold.ttf",
+        "Cormorant Garamond",
+        include_bytes!("../../../resources/fonts/CormorantGaramond-SemiBold.ttf"),
+    ),
 ];
 
 struct Fonts {
@@ -38,9 +66,9 @@ struct Fonts {
 fn fonts() -> &'static Fonts {
     static FONTS: OnceLock<Fonts> = OnceLock::new();
     FONTS.get_or_init(|| {
-        let fonts: Vec<Font> = FONT_FILES
+        let fonts: Vec<Font> = FONT_ASSETS
             .iter()
-            .flat_map(|data| Font::iter(Bytes::new(*data)))
+            .flat_map(|(_, _, data)| Font::iter(Bytes::new(*data)))
             .collect();
         Fonts {
             book: LazyHash::new(FontBook::from_fonts(&fonts)),

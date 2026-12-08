@@ -9,7 +9,7 @@
 use super::ir;
 use super::platform::{platform_for, Platform};
 use super::print_layout::{build_print_doc, PrintDoc, PrintInputs};
-use super::typst_world::{compile_book, has_family, Compiled};
+use super::typst_world::{compile_book, compile_source, has_family, Compiled};
 use crate::db::publish::{self as pdb, MarginsIn, PresetSettings, STARLING_PERCH_PRESET_ID};
 use base64::Engine;
 use rusqlite::Connection;
@@ -50,7 +50,17 @@ pub fn gather_inputs(
     })?;
     let trim_in = super::parse_trim_size(&trim_raw)
         .ok_or_else(|| format!("Trim size {trim_raw:?} should look like 6x9 (inches)"))?;
+    gather_edition(conn, edition, trim_in, year)
+}
 
+/// Everything but the trim checks, shared with the EPUB writer (which passes
+/// a zero trim it never reads).
+pub fn gather_edition(
+    conn: &Connection,
+    edition: pdb::Edition,
+    trim_in: (f32, f32),
+    year: i32,
+) -> Result<PrintInputs, String> {
     let preset_id = match edition.preset_id {
         Some(id) => id,
         None => Uuid::parse_str(STARLING_PERCH_PRESET_ID).map_err(|e| e.to_string())?,
@@ -77,6 +87,39 @@ pub fn gather_inputs(
         trim_in,
         year,
     })
+}
+
+// ============================================================================
+// Ornament image (for the EPUB)
+// ============================================================================
+
+const GLYPH_SOURCE: &str = r##"#let d = json("book.json")
+#set page(width: auto, height: auto, margin: 0pt, fill: none)
+#set text(font: d.font, size: 36pt, fill: rgb("#4a4238"), fallback: false)
+#box(inset: 3pt, d.glyph)
+"##;
+
+/// A scene-break glyph drawn with a bundled font as a transparent PNG, so an
+/// e-reader without that glyph still shows the ornament.
+pub fn render_glyph_png(glyph: &str, font: &str) -> Result<Vec<u8>, String> {
+    let data = serde_json::to_vec(&serde_json::json!({ "glyph": glyph, "font": font }))
+        .map_err(|e| e.to_string())?;
+    let compiled = compile_source(GLYPH_SOURCE, data)?;
+    if let Some(w) = compiled.warnings.first() {
+        return Err(format!("The scene-break ornament couldn't be drawn: {w}"));
+    }
+    let page = compiled
+        .document
+        .pages()
+        .first()
+        .ok_or("The scene-break ornament came out empty.")?;
+    let options = typst_render::RenderOptions {
+        pixel_per_pt: typst::utils::Scalar::new(2.0),
+        ..Default::default()
+    };
+    typst_render::render(page, &options)
+        .encode_png()
+        .map_err(|e| e.to_string())
 }
 
 // ============================================================================

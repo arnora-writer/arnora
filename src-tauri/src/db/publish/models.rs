@@ -110,6 +110,30 @@ pub struct EditionSettings {
     /// Keys from [`PresetSettings`] that override the edition's preset, e.g.
     /// `{"body_size_pt": 11.5}`. Applied by [`PresetSettings::with_overrides`].
     pub preset_overrides: serde_json::Map<String, serde_json::Value>,
+    /// BCP 47 language tag, e.g. `"en"` or `"en-GB"`. `None` is English.
+    /// Sets hyphenation in print and `dc:language` in the EPUB.
+    pub language: Option<String>,
+    /// Ebook-only settings. Ignored by print editions.
+    pub ebook: EbookSettings,
+}
+
+/// Retail EPUB metadata and options, stored inside an edition's settings.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct EbookSettings {
+    /// Store description (`dc:description`), plain text.
+    pub description: Option<String>,
+    /// Subjects or BISAC headings (`dc:subject`), one per entry.
+    pub subjects: Vec<String>,
+    /// Rights statement (`dc:rights`). `None` writes "All rights reserved."
+    pub rights: Option<String>,
+    /// Cover image (JPEG or PNG) on disk. Embedded in the EPUB as its cover.
+    pub cover_image_path: Option<String>,
+    /// Embed the preset's bundled OFL fonts. Off by default, so readers keep
+    /// their own font choice.
+    pub embed_fonts: bool,
+    /// Replaces the generated `schema:accessibilitySummary`.
+    pub accessibility_summary: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { invoke } from "@tauri-apps/api/core";
-import { save } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import PublishWorkspace from "./PublishWorkspace.svelte";
 import type { Edition, MatterItem, PenNameProfile } from "./types";
@@ -98,6 +98,18 @@ const handlers: Record<string, Handler> = {
       warnings: ["KDP paperback needs at least 24 pages; this book has 3."],
       pages: (pages as number[]).filter((n) => n <= 3).map(page),
     }),
+  preview_epub_edition: () => ({
+    html: "<html><body><h1>The Bakery</h1></body></html>",
+    warnings: ["No cover image. KDP takes the cover separately."],
+    documentCount: 3,
+  }),
+  export_epub: ({ path }) => ({
+    path,
+    documentCount: 3,
+    warnings: ["No cover image. KDP takes the cover separately."],
+    epubcheck: { version: "5.4.0", fatal: 0, errors: 0, warnings: 0, messages: [] },
+    epubcheckHint: null,
+  }),
   export_print_pdf: ({ path }) => ({
     path,
     pageCount: 3,
@@ -202,7 +214,8 @@ describe("PublishWorkspace", { timeout: 20000 }, () => {
     await waitFor(() => expect(frame.getAttribute("srcdoc")).toContain("The Bakery"));
     await fireEvent.click(screen.getByRole("button", { name: "Phone" }));
     expect((frame as HTMLIFrameElement).style.width).toBe("375px");
-    expect(screen.getByRole("button", { name: /Export EPUB/ })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: /Export EPUB/ })).toHaveProperty("disabled", false);
+    expect(await screen.findByText(/No cover image/)).toBeTruthy();
   });
 
   it("shows a load error and retries", async () => {
@@ -628,11 +641,171 @@ describe("PublishWorkspace", { timeout: 20000 }, () => {
 
   it("shows an error when the ebook can't load", async () => {
     editions = [edition({ kind: "epub", trim_size: null })];
-    overrides.get_book_ir = () => {
+    overrides.preview_epub_edition = () => {
       throw "no book";
     };
     await mount();
     await screen.findByText("no book");
+    expect(screen.getByRole("button", { name: /Export EPUB/ })).toHaveProperty("disabled", true);
+  });
+
+  async function mountEbook() {
+    editions = [edition({ name: "Ebook", kind: "epub", trim_size: null, paper: null })];
+    render(PublishWorkspace, {
+      projectId: PROJECT_ID,
+      projectTitle: "The Starling Ledger",
+      projectAuthor: "Freja",
+      onClose: vi.fn(),
+    });
+    await screen.findByRole("tab", { name: /Ebook/ });
+  }
+
+  it("exports the EPUB and shows that EPUBCheck passed", async () => {
+    vi.mocked(save).mockReset();
+    vi.mocked(save).mockResolvedValueOnce(null).mockResolvedValueOnce("/books/ledger.epub");
+    await mountEbook();
+    await fireEvent.click(screen.getByRole("button", { name: /Export EPUB/ }));
+    expect(called("export_epub")).toHaveLength(0);
+    expect(vi.mocked(save).mock.calls[0][0]).toMatchObject({
+      defaultPath: "The Starling Ledger - Ebook.epub",
+      filters: [{ name: "EPUB", extensions: ["epub"] }],
+    });
+    await fireEvent.click(screen.getByRole("button", { name: /Export EPUB/ }));
+    await screen.findByText("/books/ledger.epub");
+    expect(called("export_epub")[0][1]).toEqual({ editionId: "ed-1", path: "/books/ledger.epub" });
+    expect(screen.getByText(/Saved the EPUB to/)).toBeTruthy();
+    expect(screen.getByTestId("epubcheck-result").textContent).toMatch(
+      /EPUBCheck 5\.4\.0 found no errors\. Stores should accept this file\./
+    );
+    // A change clears the report.
+    await fireEvent.input(screen.getByLabelText("Subtitle"), { target: { value: "S" } });
+    expect(screen.queryByTestId("epubcheck-result")).toBeNull();
+  });
+
+  it("shows EPUBCheck errors and warnings", async () => {
+    vi.mocked(save).mockResolvedValue("/x.epub");
+    overrides.export_epub = ({ path }) => ({
+      path,
+      documentCount: 3,
+      warnings: ["EPUBCheck Error RSC-005 in OEBPS/a.xhtml:1:1: bad"],
+      epubcheck: { version: "5.4.0", fatal: 0, errors: 1, warnings: 0, messages: [] },
+      epubcheckHint: null,
+    });
+    await mountEbook();
+    await fireEvent.click(screen.getByRole("button", { name: /Export EPUB/ }));
+    await screen.findByText(/RSC-005/);
+    expect(screen.getByTestId("epubcheck-result").textContent).toMatch(/found 1\s+error\./);
+
+    overrides.export_epub = ({ path }) => ({
+      path,
+      documentCount: 3,
+      warnings: [],
+      epubcheck: { version: "5.4.0", fatal: 1, errors: 1, warnings: 0, messages: [] },
+      epubcheckHint: null,
+    });
+    await fireEvent.click(screen.getByRole("button", { name: /Export EPUB/ }));
+    await waitFor(() =>
+      expect(screen.getByTestId("epubcheck-result").textContent).toMatch(/found 2\s+errors/)
+    );
+
+    overrides.export_epub = ({ path }) => ({
+      path,
+      documentCount: 3,
+      warnings: [],
+      epubcheck: { version: "5.4.0", fatal: 0, errors: 0, warnings: 2, messages: [] },
+      epubcheckHint: null,
+    });
+    await fireEvent.click(screen.getByRole("button", { name: /Export EPUB/ }));
+    await waitFor(() =>
+      expect(screen.getByTestId("epubcheck-result").textContent).toMatch(
+        /no errors, and 2 warnings to look at/
+      )
+    );
+    overrides.export_epub = ({ path }) => ({
+      path,
+      documentCount: 3,
+      warnings: [],
+      epubcheck: { version: "5.4.0", fatal: 0, errors: 0, warnings: 1, messages: [] },
+      epubcheckHint: null,
+    });
+    await fireEvent.click(screen.getByRole("button", { name: /Export EPUB/ }));
+    await waitFor(() =>
+      expect(screen.getByTestId("epubcheck-result").textContent).toMatch(/1 warning to look at/)
+    );
+  });
+
+  it("explains how to install EPUBCheck, and reports failed exports", async () => {
+    vi.mocked(save).mockResolvedValue("/x.epub");
+    overrides.export_epub = ({ path }) => ({
+      path,
+      documentCount: 3,
+      warnings: [],
+      epubcheck: null,
+      epubcheckHint: "EPUBCheck isn't installed. brew install epubcheck",
+    });
+    await mountEbook();
+    await fireEvent.click(screen.getByRole("button", { name: /Export EPUB/ }));
+    await screen.findByText(/brew install epubcheck/);
+    overrides.export_epub = () => {
+      throw "disk full";
+    };
+    await fireEvent.click(screen.getByRole("button", { name: /Export EPUB/ }));
+    await screen.findByText(/Couldn't export the EPUB: disk full/);
+  });
+
+  it("edits the ebook's cover, listing and language", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await mountEbook();
+    const saved = () => lastOf(called("update_edition"))![1].edition as Edition;
+    const flush = async () => {
+      await vi.advanceTimersByTimeAsync(600);
+    };
+
+    vi.mocked(open).mockResolvedValueOnce("/art/cover.jpg");
+    await fireEvent.click(screen.getByRole("button", { name: "Choose cover…" }));
+    await screen.findByText("cover.jpg");
+    await flush();
+    expect(saved().settings.ebook?.cover_image_path).toBe("/art/cover.jpg");
+    await fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await flush();
+    expect(saved().settings.ebook?.cover_image_path).toBeNull();
+
+    vi.mocked(open).mockRejectedValueOnce("no dialog");
+    await fireEvent.click(screen.getByRole("button", { name: "Choose cover…" }));
+    await screen.findByText(/Couldn't choose the cover: no dialog/);
+    vi.mocked(open).mockResolvedValueOnce(null);
+    await fireEvent.click(screen.getByRole("button", { name: "Choose cover…" }));
+
+    await fireEvent.input(screen.getByLabelText("Description"), {
+      target: { value: "A baker and a river." },
+    });
+    await fireEvent.input(screen.getByLabelText("Subjects"), {
+      target: { value: "FICTION / Fantasy\n\n Cozy " },
+    });
+    await fireEvent.input(screen.getByLabelText("Rights"), { target: { value: "CC BY" } });
+    await fireEvent.input(screen.getByLabelText("Accessibility summary"), {
+      target: { value: " " },
+    });
+    await fireEvent.input(screen.getByLabelText("Language"), { target: { value: " sv " } });
+    await flush();
+    const e = saved();
+    expect(e.settings.ebook).toMatchObject({
+      description: "A baker and a river.",
+      subjects: ["FICTION / Fantasy", "Cozy"],
+      rights: "CC BY",
+      accessibility_summary: null,
+    });
+    expect(e.settings.language).toBe("sv");
+    await fireEvent.input(screen.getByLabelText("Language"), { target: { value: "" } });
+    await flush();
+    expect(saved().settings.language).toBeNull();
+    expect(screen.getByText(/Optional for ebooks/)).toBeTruthy();
+
+    await openSection(/^Design/);
+    expect(screen.queryByLabelText(/Body size/)).toBeNull();
+    await fireEvent.click(screen.getByLabelText("Embed fonts in the EPUB"));
+    await flush();
+    expect(saved().settings.ebook?.embed_fonts).toBe(true);
   });
 
   it("closes with Escape and the close button, saving first", async () => {

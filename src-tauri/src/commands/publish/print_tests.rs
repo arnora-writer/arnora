@@ -501,6 +501,7 @@ fn any_text_passes_through_typst_unchanged() {
     doc.sections = cases
         .iter()
         .map(|text| PrintSection::Matter {
+            kind: crate::db::publish::MatterKind::Custom,
             layout: print_layout::MatterLayout::Flow,
             start: print_layout::Start::Next,
             heads: false,

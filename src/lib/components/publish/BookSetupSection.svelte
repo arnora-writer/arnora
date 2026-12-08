@@ -1,7 +1,8 @@
 <script lang="ts">
   import { Button, Field, Select } from "$press/svelte";
-  import type { Edition, PenNameProfile } from "./types";
-  import { optionalText } from "./model";
+  import { open } from "../../utils/nativeDialog";
+  import type { EbookSettings, Edition, PenNameProfile } from "./types";
+  import { ebookSettings, fileNameOf, isPrint, optionalText, parseSubjects } from "./model";
   import PenNameDialog from "./PenNameDialog.svelte";
 
   let {
@@ -34,6 +35,29 @@
 
   function text(key: "title" | "subtitle" | "series_name" | "series_number" | "isbn") {
     return (value: string) => onChange({ [key]: optionalText(value) });
+  }
+
+  const ebook = $derived(ebookSettings(edition));
+
+  function setEbook(patch: Partial<EbookSettings>) {
+    onChange({ settings: { ...edition.settings, ebook: { ...ebook, ...patch } } });
+  }
+
+  function setLanguage(value: string) {
+    onChange({ settings: { ...edition.settings, language: value.trim() || null } });
+  }
+
+  async function chooseCover() {
+    try {
+      const picked = await open({
+        multiple: false,
+        directory: false,
+        filters: [{ name: "Cover image", extensions: ["jpg", "jpeg", "png"] }],
+      });
+      if (typeof picked === "string") setEbook({ cover_image_path: picked });
+    } catch (error) {
+      onError(`Couldn't choose the cover: ${error}`);
+    }
   }
 
   function openDialog(profile: PenNameProfile | null) {
@@ -82,10 +106,68 @@
   <Field
     label="ISBN"
     value={edition.isbn ?? ""}
-    helper="Each edition needs its own ISBN. It goes on the copyright page."
+    helper={isPrint(edition.kind)
+      ? "Each edition needs its own ISBN. It goes on the copyright page."
+      : "Optional for ebooks: KDP and Draft2Digital don't need one. It goes on the copyright page and identifies the EPUB."}
     onChange={text("isbn")}
   />
+  <Field
+    label="Language"
+    value={edition.settings.language ?? ""}
+    placeholder="en"
+    helper="A language code such as en, en-GB or sv. It sets hyphenation and tells e-readers which dictionary to use."
+    onChange={setLanguage}
+  />
 </div>
+
+{#if !isPrint(edition.kind)}
+  <div class="pw-group">
+    <h4 class="pw-label">Cover</h4>
+    <p class="ka-help">
+      {#if ebook.cover_image_path}<code class="pw-path">{fileNameOf(ebook.cover_image_path)}</code
+        >{:else}No cover yet. A JPEG about 1600 × 2560 px suits every store.{/if}
+    </p>
+    <div class="pw-row">
+      <Button variant="secondary" onclick={chooseCover}
+        >{ebook.cover_image_path ? "Choose another…" : "Choose cover…"}</Button
+      >
+      {#if ebook.cover_image_path}
+        <Button variant="ghost" onclick={() => setEbook({ cover_image_path: null })}>Remove</Button>
+      {/if}
+    </div>
+  </div>
+
+  <div class="pw-group">
+    <h4 class="pw-label">Store listing</h4>
+    <Field
+      label="Description"
+      multiline
+      value={ebook.description ?? ""}
+      helper="Plain text. Goes in the EPUB's metadata; stores still ask for it on upload."
+      onChange={(v) => setEbook({ description: optionalText(v) })}
+    />
+    <Field
+      label="Subjects"
+      multiline
+      value={ebook.subjects.join("\n")}
+      helper="One per line, e.g. a BISAC heading such as FICTION / Fantasy / Cozy."
+      onChange={(v) => setEbook({ subjects: parseSubjects(v) })}
+    />
+    <Field
+      label="Rights"
+      value={ebook.rights ?? ""}
+      placeholder="Copyright © year pen name. All rights reserved."
+      onChange={(v) => setEbook({ rights: optionalText(v) })}
+    />
+    <Field
+      label="Accessibility summary"
+      multiline
+      value={ebook.accessibility_summary ?? ""}
+      helper="Leave empty for a summary written from the book's features (headings, contents, image descriptions)."
+      onChange={(v) => setEbook({ accessibility_summary: optionalText(v) })}
+    />
+  </div>
+{/if}
 
 {#if dialogOpen}
   <PenNameDialog
@@ -102,3 +184,11 @@
     {onError}
   />
 {/if}
+
+<style>
+  .pw-path {
+    font: var(--text-small) / 1.5 var(--font-mono);
+    overflow-wrap: anywhere;
+    color: var(--color-text);
+  }
+</style>

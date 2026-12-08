@@ -7,6 +7,7 @@
     HEADING_ALIGNS,
     RUNNING_HEADS,
     SCENE_BREAKS,
+    ebookSettings,
     editionPreset,
     effectiveSettings,
     isPrint,
@@ -123,27 +124,43 @@
         onChange={(v) => set("heading_font", v)}
       />
     </div>
-    <div class="pw-pair">
-      <Field
-        label={changed("body_size_pt") ? "Body size, pt (changed)" : "Body size, pt"}
-        type="number"
-        value={String(settings.body_size_pt)}
-        helper="8 to 16"
-        onChange={number("body_size_pt", 8, 16)}
-      />
-      <Field
-        label={changed("leading_pt") ? "Leading, pt (changed)" : "Leading, pt"}
-        type="number"
-        value={String(settings.leading_pt)}
-        helper="Line spacing, 9 to 24"
-        onChange={number("leading_pt", 9, 24)}
-      />
-    </div>
+    {#if print}
+      <div class="pw-pair">
+        <Field
+          label={changed("body_size_pt") ? "Body size, pt (changed)" : "Body size, pt"}
+          type="number"
+          value={String(settings.body_size_pt)}
+          helper="8 to 16"
+          onChange={number("body_size_pt", 8, 16)}
+        />
+        <Field
+          label={changed("leading_pt") ? "Leading, pt (changed)" : "Leading, pt"}
+          type="number"
+          value={String(settings.leading_pt)}
+          helper="Line spacing, 9 to 24"
+          onChange={number("leading_pt", 9, 24)}
+        />
+      </div>
+    {/if}
     <Checkbox
       label="Justify paragraphs"
       checked={settings.justify}
       onChange={(v) => set("justify", v)}
     />
+    {#if !print}
+      <Checkbox
+        label="Embed fonts in the EPUB"
+        helper="Off keeps the reader's own font, which most readers prefer. On embeds the bundled fonts above, and readers can still switch."
+        checked={ebookSettings(edition).embed_fonts}
+        onChange={(v) =>
+          onChange({
+            settings: {
+              ...edition.settings,
+              ebook: { ...ebookSettings(edition), embed_fonts: v },
+            },
+          })}
+      />
+    {/if}
   </div>
 
   <div class="pw-group">

@@ -5,6 +5,7 @@
  */
 import type {
   AlsoByEntry,
+  EbookSettings,
   Edition,
   EditionKind,
   MarginsIn,
@@ -374,6 +375,33 @@ export const EBOOK_DEVICES = [
 
 export function deviceWidth(device: string): number {
   return (EBOOK_DEVICES.find((d) => d.value === device) ?? EBOOK_DEVICES[1]).width;
+}
+
+export const DEFAULT_EBOOK: EbookSettings = {
+  description: null,
+  subjects: [],
+  rights: null,
+  cover_image_path: null,
+  embed_fonts: false,
+  accessibility_summary: null,
+};
+
+/** An edition's ebook settings, with defaults for rows saved before Phase 4. */
+export function ebookSettings(edition: Edition): EbookSettings {
+  return { ...DEFAULT_EBOOK, ...(edition.settings.ebook ?? {}) };
+}
+
+/** One subject per line; blank lines dropped. */
+export function parseSubjects(text: string): string[] {
+  return text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+/** The last part of a file path, for showing a chosen file. */
+export function fileNameOf(path: string): string {
+  return path.split(/[\\/]/).pop() || path;
 }
 
 /** Empty text fields store `null`, as the backend expects. */

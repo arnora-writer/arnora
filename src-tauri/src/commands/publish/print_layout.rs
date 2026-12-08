@@ -79,6 +79,10 @@ pub enum MatterLayout {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PrintSection {
     Matter {
+        /// Which matter page this is. The EPUB writer uses it for semantics;
+        /// the Typst template doesn't need it.
+        #[serde(skip)]
+        kind: MatterKind,
         layout: MatterLayout,
         start: Start,
         /// Running heads on this section's later pages.
@@ -174,6 +178,10 @@ pub struct PrintRun {
     pub s: bool,
     #[serde(skip_serializing_if = "is_false")]
     pub sc: bool,
+    /// A link target. Only the ebook makes links (store pages, newsletter);
+    /// print shows the text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
 }
 
 impl PrintRun {
@@ -200,6 +208,7 @@ impl PrintRun {
             u: run.underline,
             s: run.strikethrough,
             sc: run.small_caps,
+            link: None,
         }
     }
 
@@ -214,6 +223,15 @@ impl PrintRun {
 // ============================================================================
 // Inputs
 // ============================================================================
+
+/// Which kind of book a layout model is for. The ebook gets links on its
+/// "Also by" and newsletter pages; print shows the same text without them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Target {
+    #[default]
+    Print,
+    Ebook,
+}
 
 /// Everything a print render needs, gathered from the database up front so
 /// the (slow) Typst compile runs without holding the database lock.
@@ -238,6 +256,18 @@ impl PrintInputs {
             .map(str::trim)
             .filter(|t| !t.is_empty())
             .unwrap_or(&self.book.title)
+            .to_string()
+    }
+
+    /// The edition's language tag, `"en"` when unset.
+    pub fn language(&self) -> String {
+        self.edition
+            .settings
+            .language
+            .as_deref()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .unwrap_or("en")
             .to_string()
     }
 
@@ -429,7 +459,7 @@ fn mark_lead_in(words: &mut [Vec<PrintRun>]) {
 }
 
 /// Rejoin words into runs, one space between words, merging same-style runs.
-fn join_words(words: Vec<Vec<PrintRun>>) -> Vec<PrintRun> {
+pub fn join_words(words: Vec<Vec<PrintRun>>) -> Vec<PrintRun> {
     let mut out: Vec<PrintRun> = Vec::new();
     let push = |run: PrintRun, out: &mut Vec<PrintRun>| match out.last_mut() {
         Some(last) if !last.br && !run.br && last.with_text("") == run.with_text("") => {
@@ -653,6 +683,7 @@ fn default_heading(kind: MatterKind, author: &str) -> Option<String> {
 fn matter_section(
     item: &MatterItem,
     inputs: &PrintInputs,
+    target: Target,
     title: &str,
     author: &str,
     folios: &str,
@@ -697,8 +728,14 @@ fn matter_section(
                             .iter()
                             .filter(|e| !e.title.trim().is_empty())
                             .map(|e| {
+                                let link = (target == Target::Ebook)
+                                    .then(|| e.url.as_deref().map(str::trim))
+                                    .flatten()
+                                    .filter(|u| !u.is_empty())
+                                    .map(str::to_string);
                                 let mut runs = vec![PrintRun {
                                     i: true,
+                                    link,
                                     ..PrintRun::plain(typeset_plain(&e.title))
                                 }];
                                 if let Some(series) =
@@ -735,11 +772,25 @@ fn matter_section(
                 .and_then(|p| p.newsletter_url.as_deref().or(p.website.as_deref()))
                 .map(str::trim)
                 .filter(|u| !u.is_empty());
-            let blocks = match url {
-                Some(url) => {
+            let blocks = match (url, target) {
+                (Some(url), Target::Ebook) => vec![PrintBlock::P {
+                    runs: vec![
+                        PrintRun::plain("For news of new books, "),
+                        PrintRun {
+                            link: Some(url.to_string()),
+                            ..PrintRun::plain("sign up for the newsletter")
+                        },
+                        PrintRun::plain("."),
+                    ],
+                    indent: false,
+                    align: Align::Center,
+                    drop: None,
+                    words: Vec::new(),
+                }],
+                (Some(url), Target::Print) => {
                     plain_lines(&format!("For news of new books, sign up at\n{url}"), true)
                 }
-                None => Vec::new(),
+                (None, _) => Vec::new(),
             };
             (MatterLayout::Centered, flow_start, blocks)
         }
@@ -782,6 +833,7 @@ fn matter_section(
         _ => None,
     };
     Some(PrintSection::Matter {
+        kind: item.kind,
         layout,
         start,
         heads: false,
@@ -817,6 +869,12 @@ fn chapter_number_text(style: ChapterNumberStyle, number: u32) -> String {
 /// Build the layout model. Margins are left at the preset's starting values;
 /// the PDF pipeline sets them per pass from the platform and page count.
 pub fn build_print_doc(inputs: &PrintInputs, blank_last_page: bool) -> PrintDoc {
+    build_doc(inputs, blank_last_page, Target::Print)
+}
+
+/// The layout model for print or for the ebook. The EPUB writer reads the
+/// same model as Typst, so matter, openers and copyright text agree.
+pub fn build_doc(inputs: &PrintInputs, blank_last_page: bool, target: Target) -> PrintDoc {
     let preset = &inputs.preset;
     let settings_ed = &inputs.edition.settings;
     let title = typeset_plain(&inputs.title());
@@ -835,6 +893,7 @@ pub fn build_print_doc(inputs: &PrintInputs, blank_last_page: bool) -> PrintDoc 
         sections.extend(matter_section(
             item,
             inputs,
+            target,
             &title,
             &author,
             "i",
@@ -887,7 +946,9 @@ pub fn build_print_doc(inputs: &PrintInputs, blank_last_page: bool) -> PrintDoc 
     }
 
     for item in matter.iter().filter(|m| m.placement == Placement::Back) {
-        sections.extend(matter_section(item, inputs, &title, &author, "1", true));
+        sections.extend(matter_section(
+            item, inputs, target, &title, &author, "1", true,
+        ));
     }
 
     PrintDoc {
@@ -909,7 +970,7 @@ pub fn build_print_doc(inputs: &PrintInputs, blank_last_page: bool) -> PrintDoc 
             leading_pt: preset.leading_pt.max(preset.body_size_pt),
             justify: preset.justify,
             hyphenate: settings_ed.hyphenation.unwrap_or(preset.hyphenation),
-            lang: "en".into(),
+            lang: inputs.language(),
             strict_widows: settings_ed.strict_widows,
             chapter_sink_in: preset.chapter_sink_in,
             chapter_number_style: preset.chapter_number_style,

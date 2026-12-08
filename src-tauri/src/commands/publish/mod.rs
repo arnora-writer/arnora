@@ -4,6 +4,8 @@
 //! Each command is a thin wrapper over a function that takes a `&Connection`,
 //! so the logic is tested without a Tauri runtime.
 
+pub mod epub;
+pub mod epubcheck;
 pub mod ir;
 pub mod platform;
 pub mod preview;
@@ -480,6 +482,119 @@ pub async fn preview_print_edition(
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+// ============================================================================
+// Retail EPUB
+// ============================================================================
+
+fn epub_package(state: &State<'_, AppState>, edition_id: &str) -> CmdResult<epub::EpubPackage> {
+    use chrono::Datelike;
+    let id = parse_id(edition_id)?;
+    let now = chrono::Utc::now();
+    let inputs = with_conn(state, |conn| epub::gather_inputs(conn, &id, now.year()))?;
+    build_epub_package(&inputs, &now.format("%Y-%m-%dT%H:%M:%SZ").to_string())
+}
+
+/// Read the cover, draw the ornament and build the package.
+pub fn build_epub_package(
+    inputs: &print_layout::PrintInputs,
+    modified: &str,
+) -> CmdResult<epub::EpubPackage> {
+    let mut warnings = Vec::new();
+    let extras = epub::Extras {
+        cover: epub::read_cover(inputs, &mut warnings),
+        ornament_png: epub::ornament_for(&inputs.preset, &mut warnings),
+    };
+    let mut pkg = epub::build_package(inputs, extras, modified)?;
+    warnings.append(&mut pkg.warnings);
+    pkg.warnings = warnings;
+    Ok(pkg)
+}
+
+/// The Publish workspace's ebook preview: the EPUB's own documents and
+/// stylesheet as one HTML page, plus the export warnings.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EpubPreview {
+    pub html: String,
+    pub warnings: Vec<String>,
+    pub document_count: usize,
+}
+
+#[tauri::command]
+pub async fn preview_epub_edition(
+    edition_id: String,
+    state: State<'_, AppState>,
+) -> CmdResult<EpubPreview> {
+    let pkg = epub_package(&state, &edition_id)?;
+    Ok(EpubPreview {
+        html: epub::preview_html(&pkg),
+        document_count: pkg.docs.len(),
+        warnings: pkg.warnings,
+    })
+}
+
+/// What an EPUB export did. `epubcheck` is `None` when EPUBCheck isn't
+/// installed (`epubcheck_hint` says how to install it) or couldn't run
+/// (the reason is in `warnings`).
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EpubReport {
+    pub path: String,
+    pub document_count: usize,
+    pub warnings: Vec<String>,
+    pub epubcheck: Option<epubcheck::Report>,
+    pub epubcheck_hint: Option<String>,
+}
+
+/// Validate a written EPUB and fold the result into a report.
+pub fn validate_into(report: &mut EpubReport, tool: Option<epubcheck::Tool>) {
+    match tool {
+        None => report.epubcheck_hint = Some(epubcheck::install_hint()),
+        Some(tool) => match epubcheck::run(&tool, std::path::Path::new(&report.path)) {
+            Ok(result) => {
+                report
+                    .warnings
+                    .extend(epubcheck::describe_messages(&result));
+                report.epubcheck = Some(result);
+            }
+            Err(e) => report.warnings.push(e),
+        },
+    }
+}
+
+/// Write a retail EPUB 3 to `path`, then run EPUBCheck on it if installed.
+#[tauri::command]
+pub async fn export_epub(
+    edition_id: String,
+    path: String,
+    state: State<'_, AppState>,
+) -> CmdResult<EpubReport> {
+    let pkg = epub_package(&state, &edition_id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        epub::write_epub(&pkg, &path)?;
+        let mut report = EpubReport {
+            path,
+            document_count: pkg.docs.len(),
+            warnings: pkg.warnings,
+            epubcheck: None,
+            epubcheck_hint: None,
+        };
+        validate_into(
+            &mut report,
+            epubcheck::find(&epubcheck::SearchPaths::from_env()),
+        );
+        Ok(report)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Whether EPUBCheck is installed, and how to install it if not.
+#[tauri::command]
+pub async fn epubcheck_status() -> CmdResult<epubcheck::Status> {
+    Ok(epubcheck::status(&epubcheck::SearchPaths::from_env()))
 }
 
 #[cfg(test)]
