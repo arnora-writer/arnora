@@ -8,6 +8,27 @@ from an imported outline appear as expandable prompts in a scaffolded writing vi
 > interactive Claude Code. Blacksmith does **not** read `.claude/settings.json`, so any
 > guidance an agent needs must live here.
 
+## Arnora Writer fork (read first)
+
+This repository is **Arnora Writer**, a fork of Kindling v1.4.1 (MIT). Everything below
+still applies, with these additions:
+
+- **Identity.** `productName` is `Arnora Writer` and `identifier` is
+  `com.arnorawriter.app`, so the app keeps its own data folder and never shares one with
+  a Kindling install. Don't change either back.
+- **No auto-updater.** The Tauri updater plugin is removed (Rust plugin, Cargo
+  dependency, capability, config block and the launch-time check). Kindling's endpoint
+  would replace this fork with stock Kindling. Don't re-add it unless it points at
+  Arnora Writer's own releases with Arnora Writer's own signing key.
+- **No AI, no cloud** still holds. Layout needs neither. Google Docs input is a `.docx`
+  download, never the Google API.
+- **License.** Keep Josh Smith's MIT copyright line in `LICENSE`.
+- **Scope.** Arnora Writer adds a Publish workspace (print PDF via Typst, retail EPUB 3).
+  It does layout only, never prose editing. Plan: `docs/arnora/` when added.
+- **Kindling naming left on purpose.** The Rust crate (`kindling`), `KINDLING_DATA_DIR`,
+  and the `.kindling-review` / `.kindling-feedback` file formats keep their names so
+  upstream merges stay easy and files stay compatible.
+
 ## Product invariants (do not violate)
 
 - **No AI, no cloud, no subscription.** This is the core promise on the website and

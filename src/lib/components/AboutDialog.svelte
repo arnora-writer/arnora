@@ -79,7 +79,7 @@
         <li>
           <button
             type="button"
-            onclick={() => openLink("https://github.com/smith-and-web/kindling")}
+            onclick={() => openLink("https://github.com/arnora-writer/arnora")}
             class="about-link"
           >
             <ExternalLink class="w-5 h-5" aria-hidden="true" />
@@ -89,7 +89,7 @@
         <li>
           <button
             type="button"
-            onclick={() => openLink("https://github.com/smith-and-web/kindling/issues/new")}
+            onclick={() => openLink("https://github.com/arnora-writer/arnora/issues/new")}
             class="about-link"
           >
             <ExternalLink class="w-5 h-5" aria-hidden="true" />
@@ -99,7 +99,7 @@
         <li>
           <button
             type="button"
-            onclick={() => openLink("https://github.com/smith-and-web/kindling/releases")}
+            onclick={() => openLink("https://github.com/arnora-writer/arnora/releases")}
             class="about-link"
           >
             <ExternalLink class="w-5 h-5" aria-hidden="true" />

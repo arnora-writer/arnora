@@ -9,7 +9,6 @@
     "core:window:allow-destroy",
     "opener:default",
     "dialog:default",
-    "updater:default",
     "process:default",
     "os:default"
   ]

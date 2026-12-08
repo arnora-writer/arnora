@@ -84,7 +84,7 @@ pub fn run() {
     if qa_background {
         // Separate app settings, browser storage and socket from the user's app.
         // No display sizing, foreground activation or desktop capture is needed.
-        context.config_mut().identifier = "com.kindlingwriter.app.visual-qa".into();
+        context.config_mut().identifier = "com.arnorawriter.app.visual-qa".into();
         for window in &mut context.config_mut().app.windows {
             window.visible = false;
             window.focus = false;
@@ -135,7 +135,6 @@ pub fn run() {
         .manage(editorial_files::PendingEditorialFiles::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_os::init());
 

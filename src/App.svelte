@@ -29,7 +29,6 @@
   import CommandPalette from "./lib/components/CommandPalette.svelte";
   import UpdateBanner from "./lib/components/UpdateBanner.svelte";
   import { captureWritingFocus } from "./lib/utils/writingFocus";
-  import { checkForUpdate } from "./lib/updater";
   import NewProjectDialog from "./lib/components/NewProjectDialog.svelte";
   import { shortcuts } from "./lib/stores/shortcuts.svelte";
   import { COMMAND_DEFS } from "./lib/commands";
@@ -378,13 +377,8 @@
     }
   }
 
-  // Check for updates on launch (delayed so it doesn't block startup)
-  onMount(() => {
-    const t = setTimeout(() => {
-      checkForUpdate();
-    }, 3000);
-    return () => clearTimeout(t);
-  });
+  // Arnora Writer: no launch-time update check. The upstream Kindling updater
+  // would replace this fork with stock Kindling, so it is removed.
 
   // Handle menu events from Tauri
   onMount(() => {

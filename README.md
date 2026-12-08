@@ -1,3 +1,11 @@
+> **Arnora Writer** is a fork of [Kindling](https://github.com/smith-and-web/kindling) v1.4.1
+> by Josh Smith, used under the MIT License (see [LICENSE](LICENSE)). It adds a Publish
+> workspace for print (KDP, IngramSpark) and retail EPUB layout. It is not affiliated with
+> or supported by the Kindling project. Please report Arnora Writer problems
+> [here](https://github.com/arnora-writer/arnora/issues), not upstream.
+>
+> The rest of this README is Kindling's and describes the upstream app.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="static/brand/kindling-lockup-stacked-reversed.svg" />

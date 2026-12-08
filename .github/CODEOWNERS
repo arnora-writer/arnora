@@ -2,34 +2,34 @@
 # https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
 
 # Default owner for everything
-* @smith-and-web
+* @arnora-writer
 
 # Frontend (Svelte/TypeScript)
-/src/ @smith-and-web
-*.svelte @smith-and-web
-*.ts @smith-and-web
+/src/ @arnora-writer
+*.svelte @arnora-writer
+*.ts @arnora-writer
 
 # Backend (Rust/Tauri)
-/src-tauri/ @smith-and-web
-*.rs @smith-and-web
-Cargo.toml @smith-and-web
-Cargo.lock @smith-and-web
+/src-tauri/ @arnora-writer
+*.rs @arnora-writer
+Cargo.toml @arnora-writer
+Cargo.lock @arnora-writer
 
 # E2E Tests
-/e2e/ @smith-and-web
+/e2e/ @arnora-writer
 
 # CI/CD and DevOps
-/.github/ @smith-and-web
-/.githooks/ @smith-and-web
+/.github/ @arnora-writer
+/.githooks/ @arnora-writer
 
 # Documentation
-/docs/ @smith-and-web
-*.md @smith-and-web
+/docs/ @arnora-writer
+*.md @arnora-writer
 
 # Configuration files
-package.json @smith-and-web
-package-lock.json @smith-and-web
-tsconfig.json @smith-and-web
-vite.config.ts @smith-and-web
-vitest.config.ts @smith-and-web
-tailwind.config.* @smith-and-web
+package.json @arnora-writer
+package-lock.json @arnora-writer
+tsconfig.json @arnora-writer
+vite.config.ts @arnora-writer
+vitest.config.ts @arnora-writer
+tailwind.config.* @arnora-writer

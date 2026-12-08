@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Kindling",
+  "productName": "Arnora Writer",
   "version": "1.4.1",
-  "identifier": "com.kindlingwriter.app",
+  "identifier": "com.arnorawriter.app",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "kindling",
+        "title": "Arnora Writer",
         "visible": false,
         "width": 1600,
         "height": 1000,
@@ -23,13 +23,13 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: asset: https://asset.localhost; connect-src ipc: http://ipc.localhost https://github.com"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: asset: https://asset.localhost; connect-src ipc: http://ipc.localhost"
     }
   },
   "bundle": {
     "active": true,
     "targets": "all",
-    "createUpdaterArtifacts": true,
+    "createUpdaterArtifacts": false,
     "macOS": {
       "signingIdentity": null,
       "entitlements": "./Entitlements.plist",
@@ -43,8 +43,8 @@
       "icons/icon.ico"
     ],
     "category": "Productivity",
-    "shortDescription": "Spark your draft - Bridge the gap between outline and prose",
-    "longDescription": "Kindling helps fiction writers go from outline to draft by providing a scaffolded writing environment where scene beats appear as expandable prompts.",
+    "shortDescription": "Print and ebook layout for fiction, built on Kindling",
+    "longDescription": "Arnora Writer is a fork of Kindling that adds print (KDP, IngramSpark) and retail EPUB layout. It works fully offline.",
     "fileAssociations": [
       {
         "ext": [
@@ -55,7 +55,7 @@
         "role": "Editor",
         "mimeType": "application/x-kindling-review",
         "exportedType": {
-          "identifier": "com.kindlingwriter.kindling-review",
+          "identifier": "com.arnorawriter.kindling-review",
           "conformsTo": [
             "public.json"
           ]
@@ -70,23 +70,12 @@
         "role": "Editor",
         "mimeType": "application/x-kindling-feedback",
         "exportedType": {
-          "identifier": "com.kindlingwriter.kindling-feedback",
+          "identifier": "com.arnorawriter.kindling-feedback",
           "conformsTo": [
             "public.json"
           ]
         }
       }
     ]
-  },
-  "plugins": {
-    "updater": {
-      "endpoints": [
-        "https://github.com/smith-and-web/kindling/releases/latest/download/latest.json"
-      ],
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQ2QUZGOEI1QUYzNjMzNQpSV1ExWS9OYWkvOXFCUFpLZUFaRUpvM0IxZk1jRHJlTHIxbHlUY3lqdFlIeDQ0dWU0TGRxQldWMwo=",
-      "windows": {
-        "installMode": "passive"
-      }
-    }
   }
 }
