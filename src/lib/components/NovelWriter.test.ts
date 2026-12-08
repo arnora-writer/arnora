@@ -282,14 +282,14 @@ describe("prose sync UI", () => {
       onSyncComplete,
     });
     expect(screen.getByTestId("sync-conflict-note").textContent).toContain(
-      "Leave it unticked to keep the kindling version"
+      "Leave it unticked to keep the Arnora Writer version"
     );
     expect(screen.getByTestId("sync-conflict-help").textContent).toContain(
-      "the kindling version is kept"
+      "the Arnora Writer version is kept"
     );
     const confirm = screen.getByTestId("sync-confirm") as HTMLButtonElement;
     expect(confirm.disabled).toBe(false);
-    expect(confirm.textContent).toContain("Keep kindling version");
+    expect(confirm.textContent).toContain("Keep Arnora Writer version");
     await fireEvent.click(confirm);
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("apply_sync", {

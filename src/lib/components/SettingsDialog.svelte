@@ -16,7 +16,7 @@
   const groups = $derived([
     {
       id: "kindling",
-      label: "kindling",
+      label: "Arnora Writer",
       sections: [
         {
           id: "preferences",

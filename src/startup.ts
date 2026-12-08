@@ -79,7 +79,7 @@ async function start() {
     console.error("kindling could not start:", error);
     document.getElementById("startup-loading")?.setAttribute("role", "alert");
     const message = document.getElementById("startup-message");
-    if (message) message.textContent = "kindling couldn’t start. Please try again.";
+    if (message) message.textContent = "Arnora Writer couldn’t start. Please try again.";
     const spinner = document.querySelector<HTMLElement>(".startup-spinner");
     if (spinner) spinner.hidden = true;
     const retry = document.getElementById("startup-retry");

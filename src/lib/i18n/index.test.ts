@@ -19,6 +19,7 @@ import type { Catalog, Locale } from "./types";
 import { countLabel, type CountNoun } from "../utils/plural";
 import detection from "./detection.json";
 import pluralOutput from "./plural-output.fixture.json";
+import { brand } from "$lib/arnora/brand";
 
 type CatalogModule = { default: Catalog };
 const modules = import.meta.glob<CatalogModule>("./locales/*/*.ts", { eager: true });
@@ -329,7 +330,7 @@ describe("plural output", () => {
       for (const [count, rows] of Object.entries(byCount)) {
         for (const [id, expected] of Object.entries(rows)) {
           const actual = rendered(id, Number(count));
-          if (actual !== null) expect(actual, `${id} (${count})`).toBe(expected);
+          if (actual !== null) expect(actual, `${id} (${count})`).toBe(brand(expected));
         }
       }
     });

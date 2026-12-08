@@ -212,19 +212,19 @@
 
   <div class="start-body">
     <div class="start-intro">
-      <h1 class="ka-sr">kindling</h1>
+      <h1 class="ka-sr">Arnora Writer</h1>
       <div class="signature">
         <figure class="brand">
           <img
             class="on-light"
-            src="/brand/kindling-lockup-stacked.svg"
+            src="/arnora/arnora-lockup-stacked.svg"
             alt=""
             width="160"
             height="132"
           />
           <img
             class="on-dark"
-            src="/brand/kindling-lockup-stacked-reversed.svg"
+            src="/arnora/arnora-lockup-stacked-reversed.svg"
             alt=""
             width="160"
             height="132"
