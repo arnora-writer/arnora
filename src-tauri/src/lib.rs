@@ -395,7 +395,6 @@ pub fn run() {
             commands::save_project_as_template,
             commands::delete_user_template,
             // Feedback commands
-            commands::submit_feedback,
             // App lifecycle
             app_quit::cancel_app_quit,
         ])

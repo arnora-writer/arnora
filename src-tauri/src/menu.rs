@@ -404,7 +404,6 @@ pub fn create_menu(app: &AppHandle<Wry>, bindings: &BTreeMap<String, String>) ->
         .build()?;
     let help_submenu = SubmenuBuilder::new(app, l.help)
         .item(&command("about", l.about)?)
-        .item(&command("send_feedback", l.send_feedback)?)
         .separator()
         .item(&command("command_palette", l.command_palette)?)
         .item(&command("quick_start", l.quick_start)?)

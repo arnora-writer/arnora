@@ -20,6 +20,9 @@ still applies, with these additions:
   dependency, capability, config block and the launch-time check). Kindling's endpoint
   would replace this fork with stock Kindling. Don't re-add it unless it points at
   Arnora Writer's own releases with Arnora Writer's own signing key.
+- **No Send Feedback.** Kindling's feedback dialog posted to Kindling's own server, so the
+  Help menu item, About button, dialog and `submit_feedback` registration are removed.
+  `commands/feedback.rs` is kept only for easier upstream merges. Don't re-register it.
 - **No AI, no cloud** still holds. Layout needs neither. Google Docs input is a `.docx`
   download, never the Google API.
 - **License.** Keep Josh Smith's MIT copyright line in `LICENSE`.

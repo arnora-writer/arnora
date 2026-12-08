@@ -1,13 +1,13 @@
 <script lang="ts">
   import { getVersion } from "@tauri-apps/api/app";
   import { openUrl } from "@tauri-apps/plugin-opener";
-  import { ChevronRight, ExternalLink, Send } from "lucide-svelte";
+  import { ExternalLink } from "lucide-svelte";
   import DialogHeader from "./DialogHeader.svelte";
   import { onMount } from "svelte";
   import { modalFocus } from "../utils/modalFocus";
   import { t } from "../i18n";
 
-  let { onClose, onSendFeedback }: { onClose: () => void; onSendFeedback: () => void } = $props();
+  let { onClose }: { onClose: () => void } = $props();
 
   let version = $state("…");
 
@@ -69,13 +69,6 @@
       </dl>
 
       <ul class="about-links">
-        <li>
-          <button type="button" onclick={onSendFeedback} class="about-link">
-            <Send class="w-5 h-5" aria-hidden="true" />
-            <span>{t("onboarding.aboutDialog.sendFeedback")}</span>
-            <ChevronRight class="w-5 h-5" aria-hidden="true" />
-          </button>
-        </li>
         <li>
           <button
             type="button"

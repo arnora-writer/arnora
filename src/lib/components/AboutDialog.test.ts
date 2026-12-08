@@ -9,9 +9,8 @@ function open() {
   opener.focus();
   const view = { unmount: () => {} };
   const onClose = vi.fn(() => view.unmount());
-  const onSendFeedback = vi.fn();
-  view.unmount = render(AboutDialog, { props: { onClose, onSendFeedback } }).unmount;
-  return { opener, onClose, onSendFeedback };
+  view.unmount = render(AboutDialog, { props: { onClose } }).unmount;
+  return { opener, onClose };
 }
 
 afterEach(() => {

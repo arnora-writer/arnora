@@ -9,7 +9,6 @@
   import { runImport, type ImportType } from "./lib/utils/import";
   import AboutDialog from "./lib/components/AboutDialog.svelte";
   import EditorialWorkspace from "./lib/components/EditorialWorkspace.svelte";
-  import FeedbackDialog from "./lib/components/FeedbackDialog.svelte";
   import Onboarding from "./lib/components/Onboarding.svelte";
   import ReferencesPanel from "./lib/components/ReferencesPanel.svelte";
   import FindReplaceDialog from "./lib/components/FindReplaceDialog.svelte";
@@ -106,7 +105,6 @@
   let showCommandPalette = $state(false);
   let showNewProjectDialog = $state(false);
   let showAboutDialog = $state(false);
-  let showFeedbackDialog = $state(false);
 
   async function loadRecentProjects() {
     try {
@@ -432,9 +430,6 @@
         break;
       case "command_palette":
         showCommandPalette = true;
-        break;
-      case "send_feedback":
-        showFeedbackDialog = true;
         break;
       case "editorial_open":
         void editorial?.openFile();
@@ -818,18 +813,7 @@
 
   <!-- About Dialog -->
   {#if showAboutDialog}
-    <AboutDialog
-      onClose={() => (showAboutDialog = false)}
-      onSendFeedback={() => {
-        showAboutDialog = false;
-        showFeedbackDialog = true;
-      }}
-    />
-  {/if}
-
-  <!-- Feedback Dialog (opened from the Help menu or the About dialog) -->
-  {#if showFeedbackDialog}
-    <FeedbackDialog onClose={() => (showFeedbackDialog = false)} />
+    <AboutDialog onClose={() => (showAboutDialog = false)} />
   {/if}
 </div>
 
