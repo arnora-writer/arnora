@@ -26,8 +26,10 @@ pub mod feedback;
 mod fields;
 mod import;
 mod lock;
+// Arnora Writer Publish workspace (Book IR, editions, matter, presets).
 mod manuscript;
 mod novelwriter_sync;
+pub mod publish;
 mod reference_copy;
 mod sample_project;
 mod sample_revisions;
