@@ -1,0 +1,32 @@
+# IngramSpark interior rules.
+# Source: IngramSpark Help, "Interior File Creation"
+# (https://help.ingramspark.com/hc/en-us/articles/35306907207821-Interior-File-Creation),
+# checked 2026-12-08: keep text and art at least 0.5in from the trim on every
+# side, and end on a blank page. IngramSpark publishes no gutter table, so the
+# gutter follows KDP's table with a 0.5in floor.
+# Page limits vary by trim and binding; Phase 6 preflight refines them.
+
+name = "IngramSpark"
+min_pages = 18
+max_pages = 1200
+top_min_in = 0.5
+bottom_min_in = 0.5
+outside_min_in = 0.5
+outside_min_bleed_in = 0.5
+blank_last_page = true
+
+[[gutter]]
+max_pages = 300
+inside_min_in = 0.5
+
+[[gutter]]
+max_pages = 500
+inside_min_in = 0.625
+
+[[gutter]]
+max_pages = 700
+inside_min_in = 0.75
+
+[[gutter]]
+max_pages = 1200
+inside_min_in = 0.875

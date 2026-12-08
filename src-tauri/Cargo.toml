@@ -37,6 +37,12 @@ zip = "9"
 serde_norway = "0.9.42"
 tempfile = "3"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+typst = "=0.15.1"
+typst-layout = "=0.15.1"
+typst-pdf = "=0.15.1"
+typst-render = "=0.15.1"
+toml = "0.9"
+base64 = "0.22"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-dialog = "2.6"
@@ -47,3 +53,6 @@ tauri-plugin-single-instance = "2"
 # release builds are made with --no-default-features and never compile it in.
 default = ["mcp"]
 mcp = ["dep:tauri-plugin-mcp"]
+
+[dev-dependencies]
+tiny-skia = "0.12"

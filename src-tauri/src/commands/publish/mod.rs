@@ -5,6 +5,10 @@
 //! so the logic is tested without a Tauri runtime.
 
 pub mod ir;
+pub mod platform;
+pub mod print_layout;
+pub mod print_pdf;
+pub mod typst_world;
 
 use crate::commands::AppState;
 use crate::db;
@@ -398,6 +402,61 @@ pub async fn set_print_flags(flags: PrintFlags, state: State<'_, AppState>) -> C
 pub async fn get_book_ir(project_id: String, state: State<'_, AppState>) -> CmdResult<ir::Book> {
     let id = parse_id(&project_id)?;
     with_conn(&state, |conn| ir::build_book(conn, &id))
+}
+
+// ============================================================================
+// Print PDF
+// ============================================================================
+
+/// Gather an edition's inputs under the database lock, then release it so
+/// the compile (seconds for a long book) doesn't block the rest of the app.
+fn print_inputs(
+    state: &State<'_, AppState>,
+    edition_id: &str,
+) -> CmdResult<print_layout::PrintInputs> {
+    use chrono::Datelike;
+    let id = parse_id(edition_id)?;
+    let year = chrono::Local::now().year();
+    with_conn(state, |conn| print_pdf::gather_inputs(conn, &id, year))
+}
+
+/// Lay out a print edition and write its PDF (PDF/A-1b, fonts embedded,
+/// TrimBox/BleedBox set) to `path`.
+#[tauri::command]
+pub async fn export_print_pdf(
+    edition_id: String,
+    path: String,
+    state: State<'_, AppState>,
+) -> CmdResult<print_pdf::PrintReport> {
+    let inputs = print_inputs(&state, &edition_id)?;
+    let timestamp = print_pdf::now_datetime();
+    tauri::async_runtime::spawn_blocking(move || {
+        print_pdf::write_print_pdf(&inputs, &path, timestamp)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// PNG previews of a print edition's pages (1-based; all when empty), at
+/// `pixels_per_pt` (default 1.0, i.e. 72 dpi).
+#[tauri::command]
+pub async fn render_print_preview(
+    edition_id: String,
+    pages: Option<Vec<usize>>,
+    pixels_per_pt: Option<f32>,
+    state: State<'_, AppState>,
+) -> CmdResult<Vec<print_pdf::PreviewPage>> {
+    let inputs = print_inputs(&state, &edition_id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let layout = print_pdf::lay_out_inputs(&inputs)?;
+        print_pdf::render_pngs(
+            &layout.document,
+            &pages.unwrap_or_default(),
+            pixels_per_pt.unwrap_or(1.0),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

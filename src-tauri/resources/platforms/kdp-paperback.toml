@@ -1,0 +1,33 @@
+# KDP paperback interior rules.
+# Source: KDP Help, "Set Trim Size, Bleed, and Margins"
+# (https://kdp.amazon.com/en_US/help/topic/GVBQ3CMEQW3W2VL6), checked 2026-12-08.
+# These are minimums. Arnora Writer's default margins sit above them.
+
+name = "KDP paperback"
+min_pages = 24
+max_pages = 828
+top_min_in = 0.25
+bottom_min_in = 0.25
+outside_min_in = 0.25
+outside_min_bleed_in = 0.375
+blank_last_page = false
+
+[[gutter]]
+max_pages = 150
+inside_min_in = 0.375
+
+[[gutter]]
+max_pages = 300
+inside_min_in = 0.5
+
+[[gutter]]
+max_pages = 500
+inside_min_in = 0.625
+
+[[gutter]]
+max_pages = 700
+inside_min_in = 0.75
+
+[[gutter]]
+max_pages = 828
+inside_min_in = 0.875
