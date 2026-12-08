@@ -27,7 +27,31 @@ still applies, with these additions:
   download, never the Google API.
 - **License.** Keep Josh Smith's MIT copyright line in `LICENSE`.
 - **Scope.** Arnora Writer adds a Publish workspace (print PDF via Typst, retail EPUB 3).
-  It does layout only, never prose editing. Plan: `docs/arnora/` when added.
+  It does layout only, never prose editing. The full plan, with phases, is `PLAN.md` at
+  the repo root. Start a phase with "Implement Phase N from PLAN.md."
+- **Goals (v1).** KDP paperback PDF, KDP hardcover / IngramSpark PDF, and a retail EPUB 3
+  (KDP, Draft2Digital, Apple, Kobo). Inputs: Kindling projects, Scrivener, Markdown, and
+  `.docx` (Word or a Google Docs download). One-click imprint presets: Starling Perch,
+  Greyfin, Larkmeadow. Pen-name profiles fill copyright and "Also by" pages.
+- **Where new code goes.** Keep fork code in its own folders so upstream merges stay
+  clean, and keep edits to existing Kindling files to one-line hooks:
+  - `src-tauri/src/commands/publish/`: Book IR (`ir.rs`), publish Tauri commands, and
+    later the Typst renderer and retail EPUB writer.
+  - `src-tauri/src/db/publish/`: the publish tables (`editions`, `matter_items`,
+    `presets`, `pen_name_profiles`, `scene_print_flags`) and their queries. They are
+    created by `db::publish::initialize`, called once from `db/schema.rs`. Never alter
+    Kindling's own tables for publish features.
+  - `src-tauri/resources/platforms/*.toml`: platform rules (trim sizes, margin tables)
+    as data, not constants.
+  - `src/lib/components/publish/`: the Publish workspace UI, built from Press components.
+- **Reusing Kindling helpers.** Import from `export.rs` (e.g.
+  `transform_text_in_context` for smart quotes and dashes) and `parsers/html.rs`; don't
+  change their behaviour. If upstream moves a helper, copy it into `publish/`.
+- **Book IR.** Every output reads the same typed tree (`commands/publish/ir.rs`), never
+  TipTap HTML directly. Typography cleanup happens once, while building the IR.
+- **Upstream.** Track Kindling with an `upstream` remote:
+  `git remote add upstream https://github.com/smith-and-web/kindling.git`, then
+  `git fetch upstream && git merge upstream/main` every few months.
 - **Kindling naming left on purpose.** The Rust crate (`kindling`), `KINDLING_DATA_DIR`,
   and the `.kindling-review` / `.kindling-feedback` file formats keep their names so
   upstream merges stay easy and files stay compatible.
