@@ -299,7 +299,9 @@ CREATE TABLE IF NOT EXISTS writing_goals (
 
     // Apply migrations for existing databases
     apply_migrations(conn)?;
-    crate::commands::editorial::initialize(conn)
+    crate::commands::editorial::initialize(conn)?;
+    // Arnora Writer: additive publish tables, never Kindling's own.
+    super::publish::initialize(conn)
 }
 
 /// Apply schema migrations for existing databases

@@ -1,0 +1,404 @@
+//! Arnora Writer Publish workspace: Book IR and the Tauri commands for
+//! editions, front/back matter, presets, pen-name profiles and print flags.
+//!
+//! Each command is a thin wrapper over a function that takes a `&Connection`,
+//! so the logic is tested without a Tauri runtime.
+
+pub mod ir;
+
+use crate::commands::AppState;
+use crate::db;
+use crate::db::publish::{
+    self as pdb, Edition, EditionKind, MatterItem, MatterKind, PenNameProfile, Placement, Preset,
+    PrintFlags,
+};
+use rusqlite::Connection;
+use tauri::State;
+use uuid::Uuid;
+
+type CmdResult<T> = Result<T, String>;
+
+fn parse_id(raw: &str) -> CmdResult<Uuid> {
+    Uuid::parse_str(raw).map_err(|e| format!("Invalid id {raw:?}: {e}"))
+}
+
+fn err(e: rusqlite::Error) -> String {
+    e.to_string()
+}
+
+fn with_conn<T>(
+    state: &State<'_, AppState>,
+    f: impl FnOnce(&Connection) -> CmdResult<T>,
+) -> CmdResult<T> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    f(&conn)
+}
+
+fn require_name(name: &str, what: &str) -> CmdResult<String> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return Err(format!("{what} can't be empty"));
+    }
+    Ok(trimmed.to_string())
+}
+
+/// Parse a trim size such as `"6x9"` or `"5.5 x 8.5"` into inches.
+pub fn parse_trim_size(raw: &str) -> Option<(f32, f32)> {
+    let (w, h) = raw.split_once(['x', 'X', '×'])?;
+    let w: f32 = w.trim().parse().ok()?;
+    let h: f32 = h.trim().parse().ok()?;
+    (w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0).then_some((w, h))
+}
+
+fn touch_project(conn: &Connection, project_id: &Uuid) -> CmdResult<()> {
+    db::update_project_modified(conn, project_id).map_err(err)
+}
+
+// ============================================================================
+// Editions
+// ============================================================================
+
+pub fn create_edition_in(
+    conn: &Connection,
+    project_id: &Uuid,
+    name: &str,
+    kind: EditionKind,
+) -> CmdResult<Edition> {
+    let name = require_name(name, "Edition name")?;
+    if db::get_project(conn, project_id).map_err(err)?.is_none() {
+        return Err(format!("Project not found: {project_id}"));
+    }
+    let position = pdb::next_edition_position(conn, project_id).map_err(err)?;
+    let edition = Edition::new(*project_id, name, kind, position);
+    pdb::insert_edition(conn, &edition).map_err(err)?;
+    touch_project(conn, project_id)?;
+    Ok(edition)
+}
+
+/// Validate and save an edition, returning the stored row. EPUB editions
+/// never keep a trim size or paper.
+pub fn update_edition_in(conn: &Connection, mut edition: Edition) -> CmdResult<Edition> {
+    edition.name = require_name(&edition.name, "Edition name")?;
+    if edition.kind.is_print() {
+        if let Some(trim) = &edition.trim_size {
+            if parse_trim_size(trim).is_none() {
+                return Err(format!("Trim size {trim:?} should look like 6x9 (inches)"));
+            }
+        }
+    } else {
+        edition.trim_size = None;
+        edition.paper = None;
+    }
+    if !pdb::update_edition(conn, &edition).map_err(err)? {
+        return Err(format!("Edition not found: {}", edition.id));
+    }
+    let stored = pdb::get_edition(conn, &edition.id)
+        .map_err(err)?
+        .ok_or_else(|| format!("Edition not found: {}", edition.id))?;
+    touch_project(conn, &stored.project_id)?;
+    Ok(stored)
+}
+
+#[tauri::command]
+pub async fn list_editions(
+    project_id: String,
+    state: State<'_, AppState>,
+) -> CmdResult<Vec<Edition>> {
+    let id = parse_id(&project_id)?;
+    with_conn(&state, |conn| pdb::get_editions(conn, &id).map_err(err))
+}
+
+#[tauri::command]
+pub async fn create_edition(
+    project_id: String,
+    name: String,
+    kind: EditionKind,
+    state: State<'_, AppState>,
+) -> CmdResult<Edition> {
+    let id = parse_id(&project_id)?;
+    with_conn(&state, |conn| create_edition_in(conn, &id, &name, kind))
+}
+
+#[tauri::command]
+pub async fn update_edition(edition: Edition, state: State<'_, AppState>) -> CmdResult<Edition> {
+    with_conn(&state, |conn| update_edition_in(conn, edition))
+}
+
+#[tauri::command]
+pub async fn delete_edition(edition_id: String, state: State<'_, AppState>) -> CmdResult<()> {
+    let id = parse_id(&edition_id)?;
+    with_conn(&state, |conn| {
+        pdb::delete_edition(conn, &id).map_err(err)?;
+        Ok(())
+    })
+}
+
+#[tauri::command]
+pub async fn reorder_editions(
+    project_id: String,
+    edition_ids: Vec<String>,
+    state: State<'_, AppState>,
+) -> CmdResult<()> {
+    let project = parse_id(&project_id)?;
+    let ids = edition_ids
+        .iter()
+        .map(|id| parse_id(id))
+        .collect::<CmdResult<Vec<_>>>()?;
+    with_conn(&state, |conn| {
+        pdb::reorder_editions(conn, &project, &ids).map_err(err)
+    })
+}
+
+// ============================================================================
+// Matter
+// ============================================================================
+
+pub fn create_matter_item_in(
+    conn: &Connection,
+    project_id: &Uuid,
+    kind: MatterKind,
+    placement: Option<Placement>,
+) -> CmdResult<MatterItem> {
+    if db::get_project(conn, project_id).map_err(err)?.is_none() {
+        return Err(format!("Project not found: {project_id}"));
+    }
+    let placement = placement.unwrap_or_else(|| kind.default_placement());
+    let position = pdb::next_matter_position(conn, project_id, placement).map_err(err)?;
+    let item = MatterItem::new(*project_id, kind, placement, position);
+    pdb::insert_matter_item(conn, &item).map_err(err)?;
+    touch_project(conn, project_id)?;
+    Ok(item)
+}
+
+/// Save a matter item. Moving it to the other placement puts it last there.
+pub fn update_matter_item_in(conn: &Connection, item: MatterItem) -> CmdResult<MatterItem> {
+    let before = pdb::get_matter_item(conn, &item.id)
+        .map_err(err)?
+        .ok_or_else(|| format!("Matter item not found: {}", item.id))?;
+    pdb::update_matter_item(conn, &item).map_err(err)?;
+    if before.placement != item.placement {
+        let mut ids: Vec<Uuid> = pdb::get_matter_items(conn, &before.project_id)
+            .map_err(err)?
+            .into_iter()
+            .filter(|m| m.placement == item.placement && m.id != item.id)
+            .map(|m| m.id)
+            .collect();
+        ids.push(item.id);
+        pdb::reorder_matter_items(conn, &before.project_id, item.placement, &ids).map_err(err)?;
+    }
+    touch_project(conn, &before.project_id)?;
+    pdb::get_matter_item(conn, &item.id)
+        .map_err(err)?
+        .ok_or_else(|| format!("Matter item not found: {}", item.id))
+}
+
+#[tauri::command]
+pub async fn list_matter_items(
+    project_id: String,
+    state: State<'_, AppState>,
+) -> CmdResult<Vec<MatterItem>> {
+    let id = parse_id(&project_id)?;
+    with_conn(&state, |conn| pdb::get_matter_items(conn, &id).map_err(err))
+}
+
+#[tauri::command]
+pub async fn create_matter_item(
+    project_id: String,
+    kind: MatterKind,
+    placement: Option<Placement>,
+    state: State<'_, AppState>,
+) -> CmdResult<MatterItem> {
+    let id = parse_id(&project_id)?;
+    with_conn(&state, |conn| {
+        create_matter_item_in(conn, &id, kind, placement)
+    })
+}
+
+#[tauri::command]
+pub async fn update_matter_item(
+    item: MatterItem,
+    state: State<'_, AppState>,
+) -> CmdResult<MatterItem> {
+    with_conn(&state, |conn| update_matter_item_in(conn, item))
+}
+
+#[tauri::command]
+pub async fn delete_matter_item(
+    matter_item_id: String,
+    state: State<'_, AppState>,
+) -> CmdResult<()> {
+    let id = parse_id(&matter_item_id)?;
+    with_conn(&state, |conn| {
+        pdb::delete_matter_item(conn, &id).map_err(err)?;
+        Ok(())
+    })
+}
+
+#[tauri::command]
+pub async fn reorder_matter_items(
+    project_id: String,
+    placement: Placement,
+    matter_item_ids: Vec<String>,
+    state: State<'_, AppState>,
+) -> CmdResult<()> {
+    let project = parse_id(&project_id)?;
+    let ids = matter_item_ids
+        .iter()
+        .map(|id| parse_id(id))
+        .collect::<CmdResult<Vec<_>>>()?;
+    with_conn(&state, |conn| {
+        pdb::reorder_matter_items(conn, &project, placement, &ids).map_err(err)
+    })
+}
+
+// ============================================================================
+// Presets
+// ============================================================================
+
+pub fn duplicate_preset_in(conn: &Connection, preset_id: &Uuid, name: &str) -> CmdResult<Preset> {
+    let name = require_name(name, "Preset name")?;
+    let source = pdb::get_preset(conn, preset_id)
+        .map_err(err)?
+        .ok_or_else(|| format!("Preset not found: {preset_id}"))?;
+    pdb::duplicate_preset(conn, &source, name).map_err(err)
+}
+
+fn editable_preset(conn: &Connection, id: &Uuid) -> CmdResult<Preset> {
+    let preset = pdb::get_preset(conn, id)
+        .map_err(err)?
+        .ok_or_else(|| format!("Preset not found: {id}"))?;
+    if preset.builtin {
+        return Err(format!(
+            "{} is a built-in preset. Duplicate it to make changes.",
+            preset.name
+        ));
+    }
+    Ok(preset)
+}
+
+pub fn update_preset_in(conn: &Connection, mut preset: Preset) -> CmdResult<Preset> {
+    editable_preset(conn, &preset.id)?;
+    preset.name = require_name(&preset.name, "Preset name")?;
+    pdb::update_preset(conn, &preset).map_err(err)?;
+    pdb::get_preset(conn, &preset.id)
+        .map_err(err)?
+        .ok_or_else(|| format!("Preset not found: {}", preset.id))
+}
+
+pub fn delete_preset_in(conn: &Connection, id: &Uuid) -> CmdResult<()> {
+    editable_preset(conn, id)?;
+    pdb::delete_preset(conn, id).map_err(err)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn list_presets(state: State<'_, AppState>) -> CmdResult<Vec<Preset>> {
+    with_conn(&state, |conn| pdb::get_presets(conn).map_err(err))
+}
+
+#[tauri::command]
+pub async fn duplicate_preset(
+    preset_id: String,
+    name: String,
+    state: State<'_, AppState>,
+) -> CmdResult<Preset> {
+    let id = parse_id(&preset_id)?;
+    with_conn(&state, |conn| duplicate_preset_in(conn, &id, &name))
+}
+
+#[tauri::command]
+pub async fn update_preset(preset: Preset, state: State<'_, AppState>) -> CmdResult<Preset> {
+    with_conn(&state, |conn| update_preset_in(conn, preset))
+}
+
+#[tauri::command]
+pub async fn delete_preset(preset_id: String, state: State<'_, AppState>) -> CmdResult<()> {
+    let id = parse_id(&preset_id)?;
+    with_conn(&state, |conn| delete_preset_in(conn, &id))
+}
+
+// ============================================================================
+// Pen-name profiles
+// ============================================================================
+
+pub fn create_pen_name_profile_in(conn: &Connection, pen_name: &str) -> CmdResult<PenNameProfile> {
+    let profile = PenNameProfile::new(require_name(pen_name, "Pen name")?);
+    pdb::insert_pen_name_profile(conn, &profile).map_err(err)?;
+    Ok(profile)
+}
+
+pub fn update_pen_name_profile_in(
+    conn: &Connection,
+    mut profile: PenNameProfile,
+) -> CmdResult<PenNameProfile> {
+    profile.pen_name = require_name(&profile.pen_name, "Pen name")?;
+    if !pdb::update_pen_name_profile(conn, &profile).map_err(err)? {
+        return Err(format!("Pen-name profile not found: {}", profile.id));
+    }
+    pdb::get_pen_name_profile(conn, &profile.id)
+        .map_err(err)?
+        .ok_or_else(|| format!("Pen-name profile not found: {}", profile.id))
+}
+
+#[tauri::command]
+pub async fn list_pen_name_profiles(state: State<'_, AppState>) -> CmdResult<Vec<PenNameProfile>> {
+    with_conn(&state, |conn| pdb::get_pen_name_profiles(conn).map_err(err))
+}
+
+#[tauri::command]
+pub async fn create_pen_name_profile(
+    pen_name: String,
+    state: State<'_, AppState>,
+) -> CmdResult<PenNameProfile> {
+    with_conn(&state, |conn| create_pen_name_profile_in(conn, &pen_name))
+}
+
+#[tauri::command]
+pub async fn update_pen_name_profile(
+    profile: PenNameProfile,
+    state: State<'_, AppState>,
+) -> CmdResult<PenNameProfile> {
+    with_conn(&state, |conn| update_pen_name_profile_in(conn, profile))
+}
+
+#[tauri::command]
+pub async fn delete_pen_name_profile(
+    profile_id: String,
+    state: State<'_, AppState>,
+) -> CmdResult<()> {
+    let id = parse_id(&profile_id)?;
+    with_conn(&state, |conn| {
+        pdb::delete_pen_name_profile(conn, &id).map_err(err)?;
+        Ok(())
+    })
+}
+
+// ============================================================================
+// Print flags and the Book IR
+// ============================================================================
+
+#[tauri::command]
+pub async fn get_print_flags(
+    project_id: String,
+    state: State<'_, AppState>,
+) -> CmdResult<Vec<PrintFlags>> {
+    let id = parse_id(&project_id)?;
+    with_conn(&state, |conn| pdb::get_print_flags(conn, &id).map_err(err))
+}
+
+#[tauri::command]
+pub async fn set_print_flags(flags: PrintFlags, state: State<'_, AppState>) -> CmdResult<()> {
+    with_conn(&state, |conn| {
+        pdb::set_print_flags(conn, &flags).map_err(err)
+    })
+}
+
+/// The project's Book IR, for previews and debugging.
+#[tauri::command]
+pub async fn get_book_ir(project_id: String, state: State<'_, AppState>) -> CmdResult<ir::Book> {
+    let id = parse_id(&project_id)?;
+    with_conn(&state, |conn| ir::build_book(conn, &id))
+}
+
+#[cfg(test)]
+mod tests;

@@ -583,7 +583,7 @@ fn transform_text(text: &str) -> String {
 
 /// [`transform_text`] for one chunk of a paragraph (see
 /// `html_paragraphs_in_context`).
-fn transform_text_in_context(before: Option<char>, text: &str, after: &str) -> String {
+pub(crate) fn transform_text_in_context(before: Option<char>, text: &str, after: &str) -> String {
     let smart = smartify_quotes_in_context(before, text, after.chars().next());
     normalize_punctuation_in_context(before, &smart, after)
 }
