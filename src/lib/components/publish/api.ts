@@ -8,6 +8,9 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   Edition,
   EditionKind,
+  EpubCheckStatus,
+  EpubPreview,
+  EpubReport,
   IrBook,
   MatterItem,
   MatterKind,
@@ -49,6 +52,12 @@ export const publishApi = {
     invoke<PrintPreview>("preview_print_edition", { editionId, pages, pixelsPerPt }),
   exportPrintPdf: (editionId: string, path: string) =>
     invoke<PrintReport>("export_print_pdf", { editionId, path }),
+
+  previewEpubEdition: (editionId: string) =>
+    invoke<EpubPreview>("preview_epub_edition", { editionId }),
+  exportEpub: (editionId: string, path: string) =>
+    invoke<EpubReport>("export_epub", { editionId, path }),
+  epubcheckStatus: () => invoke<EpubCheckStatus>("epubcheck_status"),
 };
 
 export type PublishApi = typeof publishApi;

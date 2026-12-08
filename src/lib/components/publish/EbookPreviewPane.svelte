@@ -1,45 +1,49 @@
 <script lang="ts">
-  import { TriangleAlert } from "lucide-svelte";
-  import type { Edition, IrBook, MatterItem, PresetSettings } from "./types";
+  import { Loader2, TriangleAlert } from "lucide-svelte";
   import { publishApi } from "./api";
   import { EBOOK_DEVICES, deviceWidth } from "./model";
-  import { ebookDocument } from "./ebookPreview";
 
   let {
-    projectId,
-    edition,
-    matter,
-    settings,
-    author,
+    editionId,
+    revision,
+    onWarnings,
   }: {
-    projectId: string;
-    edition: Edition;
-    matter: MatterItem[];
-    settings: PresetSettings;
-    author: string;
+    editionId: string;
+    /** Bumped after every saved change that can change the ebook. */
+    revision: number;
+    onWarnings: (warnings: string[], error: string | null) => void;
   } = $props();
 
   let device = $state("ereader");
-  let book = $state<IrBook | null>(null);
+  let html = $state("");
+  let loading = $state(true);
   let error = $state<string | null>(null);
 
   $effect(() => {
-    const id = projectId;
+    const id = editionId;
+    void revision;
     let current = true;
+    loading = true;
     publishApi
-      .getBookIr(id)
-      .then((ir) => {
-        if (current) book = ir;
+      .previewEpubEdition(id)
+      .then((preview) => {
+        if (!current) return;
+        html = preview.html;
+        error = null;
+        onWarnings(preview.warnings, null);
       })
       .catch((e) => {
-        if (current) error = String(e);
+        if (!current) return;
+        error = String(e);
+        onWarnings([], error);
+      })
+      .finally(() => {
+        if (current) loading = false;
       });
     return () => {
       current = false;
     };
   });
-
-  const html = $derived(book ? ebookDocument({ book, edition, matter, settings, author }) : "");
 </script>
 
 <div class="ep">
@@ -55,7 +59,10 @@
         >
       {/each}
     </div>
-    <span class="ep-note">A plain reading preview. Retail EPUB styling and export come next.</span>
+    <span class="ep-note" role="status">
+      {#if loading}<Loader2 class="w-4 h-4 animate-spin" aria-hidden="true" />Updating…{:else}The
+        EPUB's own pages and styles. Readers may swap in their own font.{/if}
+    </span>
   </div>
   {#if error}
     <div class="ka-empty od-stack ep-empty" role="alert">
@@ -94,6 +101,9 @@
     padding: 0 var(--space-m) var(--space-s);
   }
   .ep-note {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3xs);
     font: var(--text-small) / 1.5 var(--font-ui);
     color: var(--color-text-muted);
   }

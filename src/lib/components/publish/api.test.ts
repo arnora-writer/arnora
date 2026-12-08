@@ -30,6 +30,9 @@ it("calls each publish command with camelCase arguments", async () => {
   await publishApi.getBookIr("p");
   await publishApi.previewPrintEdition("e", [1, 2], 1.5);
   await publishApi.exportPrintPdf("e", "/tmp/b.pdf");
+  await publishApi.previewEpubEdition("e");
+  await publishApi.exportEpub("e", "/tmp/b.epub");
+  await publishApi.epubcheckStatus();
   expect(vi.mocked(invoke).mock.calls).toEqual([
     ["list_editions", { projectId: "p" }],
     ["create_edition", { projectId: "p", name: "Ebook", kind: "epub" }],
@@ -49,5 +52,8 @@ it("calls each publish command with camelCase arguments", async () => {
     ["get_book_ir", { projectId: "p" }],
     ["preview_print_edition", { editionId: "e", pages: [1, 2], pixelsPerPt: 1.5 }],
     ["export_print_pdf", { editionId: "e", path: "/tmp/b.pdf" }],
+    ["preview_epub_edition", { editionId: "e" }],
+    ["export_epub", { editionId: "e", path: "/tmp/b.epub" }],
+    ["epubcheck_status"],
   ]);
 });

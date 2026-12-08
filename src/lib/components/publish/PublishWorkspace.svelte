@@ -8,6 +8,7 @@
   import type {
     Edition,
     EditionKind,
+    EpubReport,
     MatterItem,
     PenNameProfile,
     Preset,
@@ -15,15 +16,7 @@
     PrintReport,
   } from "./types";
   import { publishApi } from "./api";
-  import {
-    EDITION_KINDS,
-    debounce,
-    editionPreset,
-    effectiveSettings,
-    isPrint,
-    kindInfo,
-    uniqueEditionName,
-  } from "./model";
+  import { EDITION_KINDS, debounce, isPrint, kindInfo, uniqueEditionName } from "./model";
   import BookSetupSection from "./BookSetupSection.svelte";
   import MatterSection from "./MatterSection.svelte";
   import DesignSection from "./DesignSection.svelte";
@@ -34,11 +27,11 @@
   let {
     projectId,
     projectTitle,
-    projectAuthor,
     onClose,
   }: {
     projectId: string;
     projectTitle: string;
+    /** Kept for callers; the backend resolves the author itself. */
     projectAuthor: string | null;
     onClose: () => void;
   } = $props();
@@ -66,6 +59,8 @@
   let previewError = $state<string | null>(null);
   let exporting = $state(false);
   let report = $state<PrintReport | null>(null);
+  let epubReport = $state<EpubReport | null>(null);
+  let ebookWarnings = $state<string[]>([]);
   let confirmDelete = $state(false);
   let adding = $state(false);
 
@@ -73,14 +68,6 @@
   const print = $derived(edition ? isPrint(edition.kind) : false);
   const sections = $derived(SECTIONS.filter((s) => print || !s.printOnly));
   const activeSection = $derived(sections.find((s) => s.id === section) ?? sections[0]);
-  const preset = $derived(edition ? editionPreset(edition, presets) : undefined);
-  const settings = $derived(
-    preset && edition
-      ? effectiveSettings(preset.settings, edition.settings.preset_overrides ?? {})
-      : null
-  );
-  const profile = $derived(profiles.find((p) => p.id === edition?.pen_name_profile_id) ?? null);
-  const author = $derived(profile?.pen_name ?? projectAuthor ?? "");
 
   function fail(text: string) {
     message = { tone: "error", text };
@@ -139,6 +126,7 @@
     const id = edition.id;
     edits++;
     report = null;
+    epubReport = null;
     editions = editions.map((e) => (e.id === id ? { ...e, ...patch } : e));
     saveEdition(id);
   }
@@ -149,6 +137,8 @@
     selectedId = id;
     confirmDelete = false;
     report = null;
+    epubReport = null;
+    ebookWarnings = [];
     facts = null;
     previewError = null;
   }
@@ -201,9 +191,9 @@
 
   // ---- Export ----
 
-  function fileName(e: Edition): string {
+  function fileName(e: Edition, extension: "pdf" | "epub"): string {
     const title = (e.title?.trim() || projectTitle).replace(/[\\/:*?"<>|]+/g, "").trim();
-    return `${title || "Book"} - ${e.name}.pdf`;
+    return `${title || "Book"} - ${e.name}.${extension}`;
   }
 
   async function exportPdf() {
@@ -212,7 +202,7 @@
     message = null;
     try {
       const path = await save({
-        defaultPath: fileName(edition),
+        defaultPath: fileName(edition, "pdf"),
         filters: [{ name: "PDF", extensions: ["pdf"] }],
       });
       if (!path) return;
@@ -220,6 +210,25 @@
       report = await publishApi.exportPrintPdf(edition.id, path);
     } catch (error) {
       fail(`Couldn't export the PDF: ${error}`);
+    } finally {
+      exporting = false;
+    }
+  }
+
+  async function exportEpub() {
+    if (!edition) return;
+    saveEdition.flush();
+    message = null;
+    try {
+      const path = await save({
+        defaultPath: fileName(edition, "epub"),
+        filters: [{ name: "EPUB", extensions: ["epub"] }],
+      });
+      if (!path) return;
+      exporting = true;
+      epubReport = await publishApi.exportEpub(edition.id, path);
+    } catch (error) {
+      fail(`Couldn't export the EPUB: ${error}`);
     } finally {
       exporting = false;
     }
@@ -247,7 +256,10 @@
     onClose();
   }
 
-  const warnings = $derived(report?.warnings ?? facts?.warnings ?? []);
+  const warnings = $derived(
+    print ? (report?.warnings ?? facts?.warnings ?? []) : (epubReport?.warnings ?? ebookWarnings)
+  );
+  const savedPath = $derived(print ? report?.path : epubReport?.path);
   const initialTitle = untrack(() => projectTitle);
 </script>
 
@@ -454,8 +466,15 @@
               previewError = e;
             }}
           />
-        {:else if settings}
-          <EbookPreviewPane {projectId} {edition} {matter} {settings} {author} />
+        {:else}
+          <EbookPreviewPane
+            editionId={edition.id}
+            {revision}
+            onWarnings={(w, e) => {
+              ebookWarnings = w;
+              previewError = e;
+            }}
+          />
         {/if}
 
         <footer class="pw-report">
@@ -471,11 +490,34 @@
               </ul>
             </div>
           {/if}
-          {#if report}
+          {#if savedPath}
             <div class="pw-done" role="status">
-              <span>Saved {report.pageCount} pages to <code>{report.path}</code></span>
-              <Button variant="ghost" onclick={() => reveal(report!.path)}>Show file</Button>
+              <span
+                >{#if report && print}Saved {report.pageCount} pages to{:else}Saved the EPUB to{/if}
+                <code>{savedPath}</code></span
+              >
+              <Button variant="ghost" onclick={() => reveal(savedPath)}>Show file</Button>
             </div>
+          {/if}
+          {#if !print && epubReport}
+            <p class="ka-help pw-check" data-testid="epubcheck-result">
+              {#if epubReport.epubcheck}
+                {#if epubReport.epubcheck.errors + epubReport.epubcheck.fatal === 0}
+                  EPUBCheck {epubReport.epubcheck.version} found no errors{epubReport.epubcheck
+                    .warnings
+                    ? `, and ${epubReport.epubcheck.warnings} ${epubReport.epubcheck.warnings === 1 ? "warning" : "warnings"} to look at`
+                    : ""}. Stores should accept this file.
+                {:else}
+                  EPUBCheck {epubReport.epubcheck.version} found {epubReport.epubcheck.errors +
+                    epubReport.epubcheck.fatal}
+                  {epubReport.epubcheck.errors + epubReport.epubcheck.fatal === 1
+                    ? "error"
+                    : "errors"}. Stores will reject the file until they're fixed.
+                {/if}
+              {:else if epubReport.epubcheckHint}
+                {epubReport.epubcheckHint}
+              {/if}
+            </p>
           {/if}
           <div class="pw-export">
             {#if print}
@@ -486,10 +528,12 @@
               >
               {#if previewError}<span class="ka-help">Fix the preview error first.</span>{/if}
             {:else}
-              <Button disabled>
-                <Download class="w-5 h-5" aria-hidden="true" />Export EPUB
-              </Button>
-              <span class="ka-help">EPUB export arrives with the retail EPUB writer.</span>
+              <Button busy={exporting} disabled={!!previewError} onclick={exportEpub}
+                ><Download class="w-5 h-5" aria-hidden="true" />{exporting
+                  ? "Exporting…"
+                  : "Export EPUB"}</Button
+              >
+              {#if previewError}<span class="ka-help">Fix the preview error first.</span>{/if}
             {/if}
           </div>
         </footer>

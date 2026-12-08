@@ -1,7 +1,8 @@
 /**
  * Publish workspace types, mirroring the Rust structs in
  * `src-tauri/src/db/publish/models.rs`, `commands/publish/ir.rs` and
- * `commands/publish/preview.rs`. Database rows keep Rust's snake_case field
+ * `commands/publish/preview.rs`, `commands/publish/epubcheck.rs` and the EPUB
+ * commands in `commands/publish/mod.rs`. Database rows keep Rust's snake_case field
  * names; the preview structs are camelCase. Nothing checks these at build
  * time, so change both sides together.
  */
@@ -26,6 +27,19 @@ export interface EditionSettings {
   hyphenation: boolean | null;
   /** Preset fields this edition changes, by `PresetSettings` key. */
   preset_overrides: Partial<PresetSettings>;
+  /** BCP 47 tag such as "en" or "en-GB"; `null` is English. */
+  language?: string | null;
+  /** Ebook-only settings; print editions ignore them. */
+  ebook?: EbookSettings;
+}
+
+export interface EbookSettings {
+  description: string | null;
+  subjects: string[];
+  rights: string | null;
+  cover_image_path: string | null;
+  embed_fonts: boolean;
+  accessibility_summary: string | null;
 }
 
 export interface Edition {
@@ -158,6 +172,47 @@ export interface PrintReport {
   marginsIn: MarginsIn;
   passes: number;
   warnings: string[];
+}
+
+// Retail EPUB (commands/publish/mod.rs, epubcheck.rs)
+
+export interface EpubPreview {
+  /** One HTML page: the EPUB's documents and stylesheet, images inlined. */
+  html: string;
+  warnings: string[];
+  documentCount: number;
+}
+
+export interface EpubCheckMessage {
+  severity: "FATAL" | "ERROR" | "WARNING";
+  id: string;
+  message: string;
+  location: string | null;
+}
+
+export interface EpubCheckReport {
+  version: string;
+  fatal: number;
+  errors: number;
+  warnings: number;
+  messages: EpubCheckMessage[];
+}
+
+export interface EpubReport {
+  path: string;
+  documentCount: number;
+  /** Export warnings followed by one line per EPUBCheck message. */
+  warnings: string[];
+  /** `null` when EPUBCheck isn't installed or couldn't run. */
+  epubcheck: EpubCheckReport | null;
+  /** How to install EPUBCheck, when it isn't installed. */
+  epubcheckHint: string | null;
+}
+
+export interface EpubCheckStatus {
+  found: boolean;
+  path: string | null;
+  installHint: string;
 }
 
 // Book IR (commands/publish/ir.rs)
