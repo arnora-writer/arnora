@@ -4,6 +4,7 @@
 //! Each command is a thin wrapper over a function that takes a `&Connection`,
 //! so the logic is tested without a Tauri runtime.
 
+pub mod docx_import;
 pub mod epub;
 pub mod epubcheck;
 pub mod ir;

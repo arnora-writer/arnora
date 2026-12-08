@@ -352,6 +352,7 @@ pub fn create_menu(app: &AppHandle<Wry>, bindings: &BTreeMap<String, String>) ->
         .item(&command("import_longform", l.import_longform)?)
         .item(&command("import_scrivener", "Scrivener 3 (.scriv)")?)
         .item(&command("import_novelwriter", l.import_novelwriter)?)
+        .item(&command("import_docx", "Word or Google Docs (.docx)")?)
         .build()?;
     let file_submenu = SubmenuBuilder::new(app, l.file)
         .item(&command("new_project", l.new_project)?)

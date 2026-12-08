@@ -160,6 +160,9 @@ fn reimport_project_with_connection(
                 &mut |_| Ok(()),
             );
         }
+        crate::models::SourceType::Docx => {
+            return Err("Word re-import isn't available yet".to_string())
+        }
         crate::models::SourceType::Blank => {
             return Err("Blank projects have no source to reimport".to_string());
         }
@@ -437,6 +440,9 @@ pub(super) fn get_sync_preview_with_connection(
         crate::models::SourceType::NovelWriter => {
             let parsed = super::novelwriter_sync::load(conn, &project)?;
             return super::novelwriter_sync::preview(conn, &project, &parsed);
+        }
+        crate::models::SourceType::Docx => {
+            return Err("Word re-import isn't available yet".to_string())
         }
         crate::models::SourceType::Blank => {
             return Err("Blank projects have no source to reimport".to_string());
@@ -1218,6 +1224,9 @@ fn apply_reviewed_sync(
                 kept_conflict_ids,
                 before_prose,
             );
+        }
+        crate::models::SourceType::Docx => {
+            return Err("Word re-import isn't available yet".to_string())
         }
         crate::models::SourceType::Blank => {
             return Err("Blank projects have no source to reimport".to_string());

@@ -9,6 +9,8 @@ pub enum SourceType {
     YWriter,
     Longform,
     NovelWriter,
+    /// Arnora Writer: a Word or Google Docs `.docx` manuscript.
+    Docx,
     Blank,
 }
 
@@ -21,6 +23,7 @@ impl SourceType {
             SourceType::YWriter => "ywriter",
             SourceType::Longform => "longform",
             SourceType::NovelWriter => "novelwriter",
+            SourceType::Docx => "docx",
             SourceType::Blank => "blank",
         }
     }
@@ -33,6 +36,7 @@ impl SourceType {
             "ywriter" => Some(SourceType::YWriter),
             "longform" => Some(SourceType::Longform),
             "novelwriter" => Some(SourceType::NovelWriter),
+            "docx" => Some(SourceType::Docx),
             "blank" => Some(SourceType::Blank),
             _ => None,
         }

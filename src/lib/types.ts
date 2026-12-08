@@ -15,6 +15,7 @@ export type SourceType =
   | "Scrivener"
   | "Longform"
   | "NovelWriter"
+  | "Docx"
   | "Blank";
 
 /** Project type: novel (default) or screenplay */

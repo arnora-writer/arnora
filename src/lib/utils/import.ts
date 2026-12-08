@@ -6,6 +6,7 @@ import type { Project } from "$lib/types";
 import { t } from "../i18n";
 
 import { IMPORT_FORMATS } from "../importFormats";
+import { docxImport } from "../components/publish/docxImport.svelte";
 import type { ImportType } from "../importFormats";
 export type { ImportType } from "../importFormats";
 
@@ -55,6 +56,7 @@ export async function runImport(type: ImportType): Promise<Project | null> {
         });
 
   if (!path) return null;
+  if (type === "docx") return docxImport.request(path); // Arnora Writer: mapping preview first
 
   ui.startImport();
   try {

@@ -461,3 +461,34 @@ fn book_serializes_with_type_tags() {
     assert_eq!(json["inlines"][0]["type"], "text");
     assert_eq!(json["inlines"][1]["type"], "line_break");
 }
+
+#[test]
+fn small_caps_spans_from_the_docx_importer_become_small_caps_runs() {
+    let blocks = blocks_from_html(
+        "<p>The <span style=\"font-variant: small-caps\">Guild</span> met at <span style=\"font-variant: small-caps\">noon",
+    );
+    let Block::Paragraph { inlines, .. } = &blocks[0] else {
+        panic!("expected a paragraph");
+    };
+    let caps: Vec<(&str, bool)> = inlines
+        .iter()
+        .filter_map(|i| match i {
+            Inline::Text(r) => Some((r.text.as_str(), r.small_caps)),
+            _ => None,
+        })
+        .collect();
+    // An unclosed span still marks the rest of the paragraph.
+    assert_eq!(
+        caps,
+        vec![
+            ("The ", false),
+            ("Guild", true),
+            (" met at ", false),
+            ("noon", true)
+        ]
+    );
+    assert!(matches!(
+        mark_small_caps("<p>plain</p>"),
+        std::borrow::Cow::Borrowed(_)
+    ));
+}

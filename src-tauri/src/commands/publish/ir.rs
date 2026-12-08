@@ -155,15 +155,15 @@ enum PendingKind {
 struct RawRun {
     /// `None` is a `<br>`.
     text: Option<String>,
-    marks: [bool; 4],
+    marks: [bool; 5],
 }
 
 struct Builder {
     frames: Vec<Frame>,
     kind: PendingKind,
     runs: Vec<RawRun>,
-    /// bold, italic, strikethrough, underline nesting depth
-    marks: [u32; 4],
+    /// bold, italic, strikethrough, underline, small caps nesting depth
+    marks: [u32; 5],
 }
 
 impl Builder {
@@ -172,11 +172,11 @@ impl Builder {
             frames: vec![Frame::Root(Vec::new())],
             kind: PendingKind::Paragraph,
             runs: Vec::new(),
-            marks: [0; 4],
+            marks: [0; 5],
         }
     }
 
-    fn current_marks(&self) -> [bool; 4] {
+    fn current_marks(&self) -> [bool; 5] {
         self.marks.map(|n| n > 0)
     }
 
@@ -297,14 +297,14 @@ fn typeset(runs: Vec<RawRun>) -> Vec<Inline> {
             if piece.is_empty() {
                 continue;
             }
-            let [bold, italic, strikethrough, underline] = run.marks;
+            let [bold, italic, strikethrough, underline, small_caps] = run.marks;
             let next_run = Run {
                 text: piece.to_string(),
                 italic,
                 bold,
                 underline,
                 strikethrough,
-                small_caps: false,
+                small_caps,
             };
             match inlines.last_mut() {
                 Some(Inline::Text(last)) if last.same_style(&next_run) => {
@@ -368,11 +368,41 @@ fn apply_indents(blocks: &mut [Block]) {
     }
 }
 
+/// The span the `.docx` importer writes for small caps. TipTap has no small
+/// caps mark, so this is the only form that reaches the IR.
+const SMALL_CAPS_SPAN: &str = "<span style=\"font-variant: small-caps\">";
+const SMALL_CAPS_TAG: &str = "arnora-sc";
+
+/// `html_events` reports tag names only, so give the small-caps span (and the
+/// `</span>` that closes it; the importer never nests spans) a tag of its own.
+fn mark_small_caps(html: &str) -> std::borrow::Cow<'_, str> {
+    if !html.contains(SMALL_CAPS_SPAN) {
+        return std::borrow::Cow::Borrowed(html);
+    }
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(start) = rest.find(SMALL_CAPS_SPAN) {
+        out.push_str(&rest[..start]);
+        out.push_str("<arnora-sc>");
+        rest = &rest[start + SMALL_CAPS_SPAN.len()..];
+        match rest.find("</span>") {
+            Some(end) => {
+                out.push_str(&rest[..end]);
+                out.push_str("</arnora-sc>");
+                rest = &rest[end + "</span>".len()..];
+            }
+            None => break,
+        }
+    }
+    out.push_str(rest);
+    std::borrow::Cow::Owned(out)
+}
+
 /// Parse TipTap HTML into blocks with typography and indents applied.
 /// Tolerates malformed HTML the same way Kindling's exporters do.
 pub fn blocks_from_html(html: &str) -> Vec<Block> {
     let mut b = Builder::new();
-    for event in html_events(html) {
+    for event in html_events(&mark_small_caps(html)) {
         let (tag, ending, empty) = match event {
             HtmlEvent::Text(text) => {
                 if !text.is_empty() {
@@ -393,6 +423,7 @@ pub fn blocks_from_html(html: &str) -> Vec<Block> {
             "em" | "i" => Some(1),
             "s" | "del" | "strike" => Some(2),
             "u" => Some(3),
+            SMALL_CAPS_TAG => Some(4),
             _ => None,
         };
         if let Some(index) = mark {

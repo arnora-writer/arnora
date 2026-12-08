@@ -147,6 +147,7 @@
       hint: t("onboarding.startScreen.importProjectFolder"),
       run: () => importNovelWriter(),
     },
+    { label: "Word or Google Docs", hint: ".docx", run: () => handleImport("docx") },
   ];
 
   let loadingProjectList = $state(false);

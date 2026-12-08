@@ -28,6 +28,7 @@ const catalog: Catalog = {
   "importFormat.longformVault": "Vault Longform",
   "importFormat.novelwriter": "Projeto novelWriter",
   "importFormat.scrivener": "Projeto Scrivener",
+  "importFormat.docx": "Documento do Word",
 
   // --- Reference types ---
   "referenceType.characters": "Personagens",

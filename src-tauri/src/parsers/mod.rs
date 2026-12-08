@@ -12,5 +12,7 @@ pub use ywriter::*;
 
 pub mod novelwriter;
 
+pub mod docx; // Arnora Writer
+
 pub(crate) mod html;
 pub(crate) mod xml_text;
