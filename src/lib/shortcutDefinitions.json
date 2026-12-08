@@ -47,6 +47,14 @@
     "binding": "Mod+E"
   },
   {
+    "id": "publish",
+    "label": "Publish book",
+    "category": "File",
+    "requiresProject": true,
+    "keywords": ["publish", "print", "pdf", "epub", "kdp", "ingramspark", "layout"],
+    "binding": "Mod+Shift+P"
+  },
+  {
     "id": "close_project",
     "label": "Close project",
     "category": "File",

@@ -215,7 +215,7 @@ missing, so bump, generate, hand-edit and commit the section before tagging.
 ## The IPC boundary (Rust ↔ TypeScript)
 
 Rust and TypeScript are maintained independently and **nothing checks their
-agreement at build time**. Currently 191 `#[tauri::command]` functions, 190
+agreement at build time**. Currently 192 `#[tauri::command]` functions, 191
 registered (`submit_feedback` is left unregistered on purpose). Three things must line
 up for every command:
 

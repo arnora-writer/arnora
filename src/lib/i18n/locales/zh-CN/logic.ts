@@ -104,6 +104,7 @@ const catalog: Catalog = {
   "command.find_replace.label": "查找并替换",
   "command.find_project.label": "在项目中查找并替换",
   "command.export.label": "导出项目",
+  "command.publish.label": "发布图书",
   "command.close_project.label": "关闭项目",
   "command.quit.label": "退出 Kindling",
   "command.import_plottr.label": "导入 Plottr (.pltr)",

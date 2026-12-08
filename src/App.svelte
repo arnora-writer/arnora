@@ -17,6 +17,7 @@
   import StartScreen from "./lib/components/StartScreen.svelte";
   import SettingsDialog from "./lib/components/SettingsDialog.svelte";
   import ExportDialog from "./lib/components/ExportDialog.svelte";
+  import PublishWorkspace from "./lib/components/publish/PublishWorkspace.svelte";
   import ExportSuccessDialog from "./lib/components/ExportSuccessDialog.svelte";
   import ErrorToast from "./lib/components/ErrorToast.svelte";
   import ImportProgressDialog from "./lib/components/ImportProgressDialog.svelte";
@@ -97,6 +98,7 @@
   // Dialog states triggered by menu
   let showSettings = $state(false);
   let showExportDialog = $state(false);
+  let showPublish = $state(false);
   let exportResult = $state<ExportResult | null>(null);
   let showLongformImportDialog = $state(false);
   let showReferenceClassificationDialog = $state(false);
@@ -449,6 +451,9 @@
       case "export":
         if (currentProject.value) showExportDialog = true;
         break;
+      case "publish":
+        if (currentProject.value) showPublish = true;
+        break;
       case "close_project":
         closeProject();
         break;
@@ -789,6 +794,15 @@
         showExportDialog = false;
         exportResult = result;
       }}
+    />
+  {/if}
+
+  {#if showPublish && currentProject.value}
+    <PublishWorkspace
+      projectId={currentProject.value.id}
+      projectTitle={currentProject.value.name}
+      projectAuthor={currentProject.value.author_pen_name}
+      onClose={() => (showPublish = false)}
     />
   {/if}
 
