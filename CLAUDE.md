@@ -31,8 +31,9 @@ still applies, with these additions:
   the repo root. Start a phase with "Implement Phase N from PLAN.md."
 - **Goals (v1).** KDP paperback PDF, KDP hardcover / IngramSpark PDF, and a retail EPUB 3
   (KDP, Draft2Digital, Apple, Kobo). Inputs: Kindling projects, Scrivener, Markdown, and
-  `.docx` (Word or a Google Docs download). One-click imprint presets: Starling Perch,
-  Greyfin, Larkmeadow. Pen-name profiles fill copyright and "Also by" pages.
+  `.docx` (Word or a Google Docs download). Three generic built-in presets: Stargazer,
+  Moonfish, Bitterling (no imprint names; ids are fixed, so renames migrate
+  themselves). Pen-name profiles fill copyright, imprint and "Also by" pages.
 - **Where new code goes.** Keep fork code in its own folders so upstream merges stay
   clean, and keep edits to existing Kindling files to one-line hooks:
   - `src-tauri/src/commands/publish/`: Book IR (`ir.rs`), publish Tauri commands, and
@@ -52,6 +53,11 @@ still applies, with these additions:
   - `src-tauri/src/parsers/docx/`: the Word / Google Docs `.docx` importer (Phase 5), with
     its commands in `commands/publish/docx_import.rs` and the mapping preview in
     `src/lib/components/publish/DocxImportDialog.svelte`. Fixtures: `src-tauri/tests/fixtures/docx/`.
+  - `commands/publish/preflight.rs` (Phase 6): print and ebook preflight. Errors block
+    export, warnings don't. Platform limits come from the platform TOML; page checks read
+    invisible `<pf>` markers that `book.typ` places at headings, scene breaks and chapter
+    ends. `commands/publish/cover_spec.rs` builds the cover-spec sheet (Markdown plus a
+    full-size PDF template from `resources/typst/cover.typ`) from each TOML's `[cover]`.
 - **Reusing Kindling helpers.** Import from `export.rs` (e.g.
   `transform_text_in_context` for smart quotes and dashes) and `parsers/html.rs`; don't
   change their behaviour. If upstream moves a helper, copy it into `publish/`.
@@ -218,7 +224,7 @@ missing, so bump, generate, hand-edit and commit the section before tagging.
 ## The IPC boundary (Rust ↔ TypeScript)
 
 Rust and TypeScript are maintained independently and **nothing checks their
-agreement at build time**. Currently 197 `#[tauri::command]` functions, 196
+agreement at build time**. Currently 198 `#[tauri::command]` functions, 197
 registered (`submit_feedback` is left unregistered on purpose). Three things must line
 up for every command:
 

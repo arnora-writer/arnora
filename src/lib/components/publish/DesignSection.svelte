@@ -40,7 +40,7 @@
     const fonts = BUNDLED_FONTS.includes(current) ? BUNDLED_FONTS : [...BUNDLED_FONTS, current];
     return fonts.map((f) => ({
       value: f,
-      label: BUNDLED_FONTS.includes(f) ? f : `${f} (not bundled yet)`,
+      label: BUNDLED_FONTS.includes(f) ? f : `${f} (not bundled)`,
     }));
   }
 
@@ -93,8 +93,8 @@
     {#if missing.length}
       <Notice
         tone="warning"
-        title="Fonts not bundled yet"
-        message={`${missing.join(" and ")} ${missing.length === 1 ? "isn't" : "aren't"} bundled yet, so this preset can't lay out a print book. Choose fonts below, or use Starling Perch for now.`}
+        title="Fonts not bundled"
+        message={`${missing.join(" and ")} ${missing.length === 1 ? "isn't" : "aren't"} bundled, so this preset can't lay out a print book. Choose bundled fonts below.`}
       />
     {/if}
     {#if overrideCount}

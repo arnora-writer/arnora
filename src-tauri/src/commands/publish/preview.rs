@@ -5,9 +5,11 @@
 //! kept, keyed by a hash of everything that goes into it, so asking for more
 //! pages of an unchanged edition only renders PNGs.
 
+use super::cover_spec::{self, CoverSpec};
 use super::platform::platform_for;
+use super::preflight::Issue;
 use super::print_layout::{build_print_doc, PrintInputs};
-use super::print_pdf::{lay_out, render_pngs, Layout, PreviewPage};
+use super::print_pdf::{lay_out, preflight_for, render_pngs, Layout, PreviewPage};
 use crate::db::publish::MarginsIn;
 use serde::Serialize;
 use std::collections::hash_map::DefaultHasher;
@@ -24,7 +26,10 @@ pub struct PrintPreview {
     pub bleed: bool,
     pub margins_in: MarginsIn,
     pub passes: usize,
-    pub warnings: Vec<String>,
+    /// Preflight errors and warnings, errors first.
+    pub preflight: Vec<Issue>,
+    /// The full-wrap cover this page count needs.
+    pub cover: CoverSpec,
     /// The pages asked for that exist, in the order asked.
     pub pages: Vec<PreviewPage>,
 }
@@ -70,18 +75,23 @@ fn cached_layout(cache: &Mutex<Cached>, inputs: &PrintInputs) -> Result<Arc<Layo
     Ok(layout)
 }
 
-fn summarize(layout: &Layout, pages: Vec<PreviewPage>) -> PrintPreview {
+fn summarize(
+    layout: &Layout,
+    inputs: &PrintInputs,
+    pages: Vec<PreviewPage>,
+) -> Result<PrintPreview, String> {
     let s = &layout.doc.settings;
-    PrintPreview {
+    Ok(PrintPreview {
         page_count: layout.page_count,
         trim_width_in: s.trim_width_in,
         trim_height_in: s.trim_height_in,
         bleed: s.bleed,
         margins_in: s.margins_in,
         passes: layout.passes,
-        warnings: layout.warnings.clone(),
+        preflight: preflight_for(layout, inputs)?,
+        cover: cover_spec::for_layout(layout, inputs)?,
         pages,
-    }
+    })
 }
 
 /// Preview with an explicit cache, so tests don't share the global one.
@@ -97,7 +107,7 @@ pub fn preview_with(
     } else {
         render_pngs(&layout.document, pages, pixels_per_pt)?
     };
-    Ok(summarize(&layout, rendered))
+    summarize(&layout, inputs, rendered)
 }
 
 /// Lay out (or reuse) an edition and render the 1-based `pages` asked for.

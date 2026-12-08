@@ -32,25 +32,63 @@ fn initialize_is_idempotent_and_seeds_three_builtins() {
     initialize(&conn).unwrap();
     let presets = get_presets(&conn).unwrap();
     let names: Vec<_> = presets.iter().map(|p| p.name.as_str()).collect();
-    assert_eq!(names, ["Greyfin", "Larkmeadow", "Starling Perch"]);
+    assert_eq!(names, ["Bitterling", "Moonfish", "Stargazer"]);
+    assert!(presets.iter().all(|p| p.imprint.is_none()));
     assert!(presets.iter().all(|p| p.builtin));
 }
 
 #[test]
 fn builtin_presets_are_refreshed_but_keep_created_at() {
     let (conn, _) = setup();
-    let id = Uuid::parse_str(STARLING_PERCH_PRESET_ID).unwrap();
+    let id = Uuid::parse_str(STARGAZER_PRESET_ID).unwrap();
     let before = get_preset(&conn, &id).unwrap().unwrap();
     conn.execute(
         "UPDATE presets SET settings = '{\"drop_cap\": false}', name = 'Old' WHERE id = ?1",
-        params![STARLING_PERCH_PRESET_ID],
+        params![STARGAZER_PRESET_ID],
     )
     .unwrap();
     initialize(&conn).unwrap();
     let after = get_preset(&conn, &id).unwrap().unwrap();
-    assert_eq!(after.name, "Starling Perch");
+    assert_eq!(after.name, "Stargazer");
     assert!(after.settings.drop_cap);
     assert_eq!(after.created_at, before.created_at);
+}
+
+#[test]
+fn editions_on_builtins_with_an_older_name_survive_the_rename() {
+    // A database from before the built-ins were renamed: same ids, older
+    // names and an imprint. Editions point at the ids, so they keep working.
+    let (conn, project_id) = setup();
+    for id in [
+        STARGAZER_PRESET_ID,
+        MOONFISH_PRESET_ID,
+        BITTERLING_PRESET_ID,
+    ] {
+        conn.execute(
+            "UPDATE presets SET name = 'Old name', imprint = 'Old Imprint Books' WHERE id = ?1",
+            params![id],
+        )
+        .unwrap();
+    }
+    let mut edition = Edition::new(project_id, "Paperback".into(), EditionKind::Paperback, 0);
+    edition.preset_id = Some(Uuid::parse_str(MOONFISH_PRESET_ID).unwrap());
+    insert_edition(&conn, &edition).unwrap();
+
+    initialize(&conn).unwrap();
+
+    let stored = get_edition(&conn, &edition.id).unwrap().unwrap();
+    assert_eq!(stored.preset_id, edition.preset_id);
+    let preset = get_preset(&conn, &stored.preset_id.unwrap())
+        .unwrap()
+        .unwrap();
+    assert_eq!(preset.name, "Moonfish");
+    assert_eq!(preset.imprint, None);
+    let names: Vec<_> = get_presets(&conn)
+        .unwrap()
+        .into_iter()
+        .map(|p| p.name)
+        .collect();
+    assert!(!names.iter().any(|n| n == "Old name"), "{names:?}");
 }
 
 #[test]
@@ -61,16 +99,16 @@ fn edition_crud_round_trips_every_field() {
     assert_eq!(edition.paper, Some(Paper::Cream));
     insert_edition(&conn, &edition).unwrap();
 
-    let profile = PenNameProfile::new("Felicity Grimm".into());
+    let profile = PenNameProfile::new("Ada Thorne".into());
     insert_pen_name_profile(&conn, &profile).unwrap();
     edition.name = "Paperback 5x8".into();
     edition.trim_size = Some("5x8".into());
     edition.paper = Some(Paper::White);
-    edition.preset_id = Some(Uuid::parse_str(GREYFIN_PRESET_ID).unwrap());
+    edition.preset_id = Some(Uuid::parse_str(MOONFISH_PRESET_ID).unwrap());
     edition.pen_name_profile_id = Some(profile.id);
-    edition.title = Some("Hell's Least Threatening Resident".into());
+    edition.title = Some("The Least Haunted House".into());
     edition.subtitle = Some("A cozy novel".into());
-    edition.series_name = Some("Cozy Hell".into());
+    edition.series_name = Some("Hollow Lane".into());
     edition.series_number = Some("1".into());
     edition.isbn = Some("978-0-000-00000-0".into());
     edition.settings.bleed = true;
@@ -173,11 +211,11 @@ fn deleting_a_project_removes_its_editions_and_matter() {
 #[test]
 fn deleting_a_preset_or_profile_unlinks_editions() {
     let (conn, project_id) = setup();
-    let builtin = get_preset(&conn, &Uuid::parse_str(LARKMEADOW_PRESET_ID).unwrap())
+    let builtin = get_preset(&conn, &Uuid::parse_str(BITTERLING_PRESET_ID).unwrap())
         .unwrap()
         .unwrap();
     let mine = duplicate_preset(&conn, &builtin, "Mine".into()).unwrap();
-    let profile = PenNameProfile::new("Freja Skogdahl".into());
+    let profile = PenNameProfile::new("Mara Quill".into());
     insert_pen_name_profile(&conn, &profile).unwrap();
     let mut edition = Edition::new(project_id, "A".into(), EditionKind::Paperback, 0);
     edition.preset_id = Some(mine.id);
@@ -194,21 +232,21 @@ fn deleting_a_preset_or_profile_unlinks_editions() {
 #[test]
 fn builtin_presets_cannot_be_edited_or_deleted() {
     let (conn, _) = setup();
-    let id = Uuid::parse_str(GREYFIN_PRESET_ID).unwrap();
+    let id = Uuid::parse_str(MOONFISH_PRESET_ID).unwrap();
     let mut builtin = get_preset(&conn, &id).unwrap().unwrap();
     builtin.name = "Changed".into();
     assert!(!update_preset(&conn, &builtin).unwrap());
     assert!(!delete_preset(&conn, &id).unwrap());
-    assert_eq!(get_preset(&conn, &id).unwrap().unwrap().name, "Greyfin");
+    assert_eq!(get_preset(&conn, &id).unwrap().unwrap().name, "Moonfish");
 }
 
 #[test]
 fn duplicated_presets_are_editable_copies() {
     let (conn, _) = setup();
-    let source = get_preset(&conn, &Uuid::parse_str(GREYFIN_PRESET_ID).unwrap())
+    let source = get_preset(&conn, &Uuid::parse_str(MOONFISH_PRESET_ID).unwrap())
         .unwrap()
         .unwrap();
-    let mut copy = duplicate_preset(&conn, &source, "Greyfin (large print)".into()).unwrap();
+    let mut copy = duplicate_preset(&conn, &source, "Moonfish (large print)".into()).unwrap();
     assert!(!copy.builtin);
     assert_eq!(copy.based_on, Some(source.id));
     assert_eq!(copy.settings, source.settings);
@@ -226,7 +264,7 @@ fn duplicated_presets_are_editable_copies() {
 #[test]
 fn malformed_preset_settings_fall_back_to_defaults() {
     let (conn, _) = setup();
-    let source = get_preset(&conn, &Uuid::parse_str(GREYFIN_PRESET_ID).unwrap())
+    let source = get_preset(&conn, &Uuid::parse_str(MOONFISH_PRESET_ID).unwrap())
         .unwrap()
         .unwrap();
     let copy = duplicate_preset(&conn, &source, "Broken".into()).unwrap();
@@ -242,12 +280,12 @@ fn malformed_preset_settings_fall_back_to_defaults() {
 #[test]
 fn pen_name_profile_crud() {
     let (conn, _) = setup();
-    let mut profile = PenNameProfile::new("Yumi Damayanthi".into());
+    let mut profile = PenNameProfile::new("Ines Holloway".into());
     insert_pen_name_profile(&conn, &profile).unwrap();
-    profile.imprint = Some("Starling Perch Books".into());
+    profile.imprint = Some("Northlight Books".into());
     profile.copyright_template = Some("Copyright © {year} {pen_name}".into());
     profile.also_by = vec![AlsoByEntry {
-        title: "The Cozy Hantu Collection".into(),
+        title: "The Lantern Collection".into(),
         series: None,
         url: Some("https://example.com/book".into()),
     }];
@@ -272,7 +310,7 @@ fn pen_name_profile_crud() {
         .into_iter()
         .map(|p| p.pen_name)
         .collect();
-    assert_eq!(names, ["aaa first", "Yumi Damayanthi"]);
+    assert_eq!(names, ["aaa first", "Ines Holloway"]);
     assert!(!update_pen_name_profile(&conn, &PenNameProfile::new("ghost".into())).unwrap());
 }
 
@@ -597,12 +635,12 @@ fn preset_settings_fill_missing_fields_from_defaults() {
 fn builtin_presets_differ_from_each_other() {
     let presets = builtin_presets();
     assert_eq!(presets.len(), 3);
-    assert!(presets[0].3.drop_cap);
+    assert!(presets[0].2.drop_cap);
     assert_eq!(
-        presets[1].3.chapter_number_style,
+        presets[1].2.chapter_number_style,
         ChapterNumberStyle::Numeral
     );
-    assert_eq!(presets[2].3.heading_align, HeadingAlign::Left);
+    assert_eq!(presets[2].2.heading_align, HeadingAlign::Left);
     assert_eq!(FrontMatterFolios::default(), FrontMatterFolios::Roman);
     assert_eq!(RunningHeads::default(), RunningHeads::AuthorTitle);
 }

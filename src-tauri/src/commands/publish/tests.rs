@@ -1,7 +1,7 @@
 use super::*;
 use crate::db::initialize_schema;
 use crate::db::publish::{
-    EditionKind, MatterKind, Paper, Placement, GREYFIN_PRESET_ID, STARLING_PERCH_PRESET_ID,
+    EditionKind, MatterKind, Paper, Placement, MOONFISH_PRESET_ID, STARGAZER_PRESET_ID,
 };
 use rusqlite::params;
 
@@ -87,7 +87,7 @@ fn update_edition_validates_trim_and_clears_print_fields_for_epub() {
         .contains("Trim size"));
 
     print.trim_size = Some("5.5x8.5".into());
-    print.preset_id = Some(Uuid::parse_str(STARLING_PERCH_PRESET_ID).unwrap());
+    print.preset_id = Some(Uuid::parse_str(STARGAZER_PRESET_ID).unwrap());
     let stored = update_edition_in(&conn, print.clone()).unwrap();
     assert_eq!(stored.trim_size.as_deref(), Some("5.5x8.5"));
     assert_eq!(stored.preset_id, print.preset_id);
@@ -168,7 +168,7 @@ fn matter_items_default_their_placement_and_move_to_the_end() {
 #[test]
 fn builtin_presets_are_protected_and_copies_are_editable() {
     let (conn, _) = setup();
-    let builtin_id = Uuid::parse_str(GREYFIN_PRESET_ID).unwrap();
+    let builtin_id = Uuid::parse_str(MOONFISH_PRESET_ID).unwrap();
     let builtin = pdb::get_preset(&conn, &builtin_id).unwrap().unwrap();
     assert!(update_preset_in(&conn, builtin.clone())
         .unwrap_err()
@@ -177,8 +177,8 @@ fn builtin_presets_are_protected_and_copies_are_editable() {
         .unwrap_err()
         .contains("built-in"));
 
-    let mut copy = duplicate_preset_in(&conn, &builtin_id, " My Greyfin ").unwrap();
-    assert_eq!(copy.name, "My Greyfin");
+    let mut copy = duplicate_preset_in(&conn, &builtin_id, " My Moonfish ").unwrap();
+    assert_eq!(copy.name, "My Moonfish");
     copy.settings.drop_cap = true;
     let stored = update_preset_in(&conn, copy.clone()).unwrap();
     assert!(stored.settings.drop_cap);
@@ -201,11 +201,11 @@ fn builtin_presets_are_protected_and_copies_are_editable() {
 fn pen_name_profiles_need_a_name() {
     let (conn, _) = setup();
     assert!(create_pen_name_profile_in(&conn, " ").is_err());
-    let mut profile = create_pen_name_profile_in(&conn, " Felicity Grimm ").unwrap();
-    assert_eq!(profile.pen_name, "Felicity Grimm");
-    profile.imprint = Some("Greyfin Press".into());
+    let mut profile = create_pen_name_profile_in(&conn, " Ada Thorne ").unwrap();
+    assert_eq!(profile.pen_name, "Ada Thorne");
+    profile.imprint = Some("Harbor Lane Press".into());
     let stored = update_pen_name_profile_in(&conn, profile.clone()).unwrap();
-    assert_eq!(stored.imprint.as_deref(), Some("Greyfin Press"));
+    assert_eq!(stored.imprint.as_deref(), Some("Harbor Lane Press"));
 
     let mut unnamed = stored;
     unnamed.pen_name = "".into();

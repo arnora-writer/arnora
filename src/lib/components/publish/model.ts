@@ -5,13 +5,16 @@
  */
 import type {
   AlsoByEntry,
+  CoverSpec,
   EbookSettings,
   Edition,
   EditionKind,
+  EpubReport,
   MarginsIn,
   MatterItem,
   MatterKind,
   Placement,
+  PreflightIssue,
   Preset,
   PresetSettings,
 } from "./types";
@@ -159,8 +162,14 @@ export function formatInches(value: number): string {
 // Presets and overrides
 // ============================================================================
 
-/** Fonts bundled with the print renderer. Others arrive with Phase 6. */
-export const BUNDLED_FONTS = ["EB Garamond", "Cormorant Garamond"];
+/** Fonts bundled with the print renderer (and embeddable in EPUBs). */
+export const BUNDLED_FONTS = [
+  "EB Garamond",
+  "Cormorant Garamond",
+  "Spectral",
+  "Libre Baskerville",
+  "Literata",
+];
 
 export function presetLabel(preset: Preset): string {
   if (preset.imprint && preset.imprint !== preset.name) return `${preset.name} (${preset.imprint})`;
@@ -495,3 +504,58 @@ export function textToAlsoBy(text: string, previous: AlsoByEntry[] = []): AlsoBy
 }
 
 export const COPYRIGHT_PLACEHOLDERS = "{year}, {pen_name}, {imprint} and {isbn}";
+
+// ============================================================================
+// Preflight and cover spec
+// ============================================================================
+
+/** Errors first, then warnings, each in page order (book-wide ones first). */
+export function sortIssues(issues: PreflightIssue[]): PreflightIssue[] {
+  const rank = (i: PreflightIssue) => (i.severity === "error" ? 0 : 1);
+  return [...issues].sort((a, b) => rank(a) - rank(b) || (a.page ?? 0) - (b.page ?? 0));
+}
+
+export function errorCount(issues: PreflightIssue[]): number {
+  return issues.filter((i) => i.severity === "error").length;
+}
+
+/** An ebook's preflight after export: EPUBCheck errors join as errors. */
+export function ebookIssues(
+  preflight: PreflightIssue[],
+  report: EpubReport | null
+): PreflightIssue[] {
+  if (!report) return preflight;
+  const issues: PreflightIssue[] = report.warnings.map((message) => ({
+    severity: "warning",
+    code: "epub",
+    message,
+    page: null,
+  }));
+  const check = report.epubcheck;
+  if (check && check.errors + check.fatal > 0) {
+    const n = check.errors + check.fatal;
+    issues.unshift({
+      severity: "error",
+      code: "epubcheck",
+      message: `EPUBCheck ${check.version} found ${n} ${n === 1 ? "error" : "errors"}. Stores will reject the file until they're fixed.`,
+      page: null,
+    });
+  }
+  return issues;
+}
+
+/** "2 errors and 3 warnings", "1 warning", or "" for none. */
+export function issueSummary(issues: PreflightIssue[]): string {
+  const errors = errorCount(issues);
+  const warnings = issues.length - errors;
+  const part = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  return [errors && part(errors, "error"), warnings && part(warnings, "warning")]
+    .filter(Boolean)
+    .join(" and ");
+}
+
+/** "12.926 × 9.25 in, spine 0.676 in" (with "estimate" when it is one). */
+export function coverSummary(spec: CoverSpec): string {
+  const n = (x: number) => String(Number(x.toFixed(3)));
+  return `Full cover ${n(spec.fullWidthIn)} × ${n(spec.fullHeightIn)} in, spine ${n(spec.spineWidthIn)} in${spec.spineExact ? "" : " (estimate)"}`;
+}

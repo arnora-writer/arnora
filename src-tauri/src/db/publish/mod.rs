@@ -103,19 +103,20 @@ pub fn initialize(conn: &Connection) -> Result<()> {
 }
 
 /// Built-in preset ids. Fixed so editions keep pointing at them across launches.
-pub const STARLING_PERCH_PRESET_ID: &str = "5b3c1f2e-0a6d-4c1e-9f51-7a2d3e4b5c01";
-pub const GREYFIN_PRESET_ID: &str = "5b3c1f2e-0a6d-4c1e-9f51-7a2d3e4b5c02";
-pub const LARKMEADOW_PRESET_ID: &str = "5b3c1f2e-0a6d-4c1e-9f51-7a2d3e4b5c03";
+/// Renaming a built-in keeps its id: the seed below renames the stored row, so
+/// editions made under an earlier name load unchanged.
+pub const STARGAZER_PRESET_ID: &str = "5b3c1f2e-0a6d-4c1e-9f51-7a2d3e4b5c01";
+pub const MOONFISH_PRESET_ID: &str = "5b3c1f2e-0a6d-4c1e-9f51-7a2d3e4b5c02";
+pub const BITTERLING_PRESET_ID: &str = "5b3c1f2e-0a6d-4c1e-9f51-7a2d3e4b5c03";
 
-/// The three imprint presets from PLAN.md section 5. These are placeholders to
-/// tune against real books; Phase 2 and 6 refine them.
-pub fn builtin_presets() -> Vec<(&'static str, &'static str, &'static str, PresetSettings)> {
+/// The three built-in presets from PLAN.md section 5: generic starting points,
+/// not tied to any imprint, to tune against real books.
+pub fn builtin_presets() -> Vec<(&'static str, &'static str, PresetSettings)> {
     let base = PresetSettings::default();
     vec![
         (
-            STARLING_PERCH_PRESET_ID,
-            "Starling Perch",
-            "Starling Perch Books",
+            STARGAZER_PRESET_ID,
+            "Stargazer",
             PresetSettings {
                 body_font: "EB Garamond".into(),
                 heading_font: "Cormorant Garamond".into(),
@@ -127,11 +128,10 @@ pub fn builtin_presets() -> Vec<(&'static str, &'static str, &'static str, Prese
             },
         ),
         (
-            GREYFIN_PRESET_ID,
-            "Greyfin",
-            "Greyfin Press",
+            MOONFISH_PRESET_ID,
+            "Moonfish",
             PresetSettings {
-                body_font: "Crimson Pro".into(),
+                body_font: "Spectral".into(),
                 heading_font: "Libre Baskerville".into(),
                 body_size_pt: 11.5,
                 leading_pt: 15.0,
@@ -144,9 +144,8 @@ pub fn builtin_presets() -> Vec<(&'static str, &'static str, &'static str, Prese
             },
         ),
         (
-            LARKMEADOW_PRESET_ID,
-            "Larkmeadow",
-            "Larkmeadow Books",
+            BITTERLING_PRESET_ID,
+            "Bitterling",
             PresetSettings {
                 body_font: "Literata".into(),
                 heading_font: "Literata".into(),
@@ -156,7 +155,7 @@ pub fn builtin_presets() -> Vec<(&'static str, &'static str, &'static str, Prese
                 chapter_sink_in: 1.75,
                 drop_cap: false,
                 small_caps_lead_in: false,
-                scene_break_glyph: "✿".into(),
+                scene_break_glyph: "⁂".into(),
                 ..base
             },
         ),
@@ -164,25 +163,27 @@ pub fn builtin_presets() -> Vec<(&'static str, &'static str, &'static str, Prese
 }
 
 /// Insert the built-in presets, or refresh their name and settings if they
-/// already exist (built-ins are read-only, so this loses no user edits).
+/// already exist (built-ins are read-only, so this loses no user edits). This
+/// is also the migration for renamed built-ins: the id stays, the name and
+/// settings follow the code, and the imprint is cleared.
 fn seed_builtin_presets(conn: &Connection) -> Result<()> {
     let now = chrono::Utc::now().to_rfc3339();
-    for (id, name, imprint, settings) in builtin_presets() {
+    for (id, name, settings) in builtin_presets() {
         let json = serde_json::to_string(&settings)
             .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
         conn.execute(
             "INSERT INTO presets (id, name, imprint, builtin, based_on, settings, created_at, modified_at)
-             VALUES (?1, ?2, ?3, 1, NULL, ?4, ?5, ?5)
+             VALUES (?1, ?2, NULL, 1, NULL, ?3, ?4, ?4)
              ON CONFLICT(id) DO UPDATE SET
                 name = excluded.name,
-                imprint = excluded.imprint,
+                imprint = NULL,
                 builtin = 1,
                 settings = excluded.settings
              WHERE presets.settings <> excluded.settings
                 OR presets.name <> excluded.name
-                OR presets.imprint IS NOT excluded.imprint
+                OR presets.imprint IS NOT NULL
                 OR presets.builtin <> 1",
-            params![id, name, imprint, json, now],
+            params![id, name, json, now],
         )?;
     }
     Ok(())

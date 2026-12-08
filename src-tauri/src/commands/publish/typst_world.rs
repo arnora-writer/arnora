@@ -56,6 +56,71 @@ pub const FONT_ASSETS: &[(&str, &str, &[u8])] = &[
         "Cormorant Garamond",
         include_bytes!("../../../resources/fonts/CormorantGaramond-SemiBold.ttf"),
     ),
+    (
+        "Spectral-Regular.ttf",
+        "Spectral",
+        include_bytes!("../../../resources/fonts/Spectral-Regular.ttf"),
+    ),
+    (
+        "Spectral-Italic.ttf",
+        "Spectral",
+        include_bytes!("../../../resources/fonts/Spectral-Italic.ttf"),
+    ),
+    (
+        "Spectral-SemiBold.ttf",
+        "Spectral",
+        include_bytes!("../../../resources/fonts/Spectral-SemiBold.ttf"),
+    ),
+    (
+        "Spectral-Bold.ttf",
+        "Spectral",
+        include_bytes!("../../../resources/fonts/Spectral-Bold.ttf"),
+    ),
+    (
+        "Spectral-BoldItalic.ttf",
+        "Spectral",
+        include_bytes!("../../../resources/fonts/Spectral-BoldItalic.ttf"),
+    ),
+    (
+        "LibreBaskerville-Regular.ttf",
+        "Libre Baskerville",
+        include_bytes!("../../../resources/fonts/LibreBaskerville-Regular.ttf"),
+    ),
+    (
+        "LibreBaskerville-Italic.ttf",
+        "Libre Baskerville",
+        include_bytes!("../../../resources/fonts/LibreBaskerville-Italic.ttf"),
+    ),
+    (
+        "LibreBaskerville-Bold.ttf",
+        "Libre Baskerville",
+        include_bytes!("../../../resources/fonts/LibreBaskerville-Bold.ttf"),
+    ),
+    (
+        "Literata-Regular.ttf",
+        "Literata",
+        include_bytes!("../../../resources/fonts/Literata-Regular.ttf"),
+    ),
+    (
+        "Literata-Italic.ttf",
+        "Literata",
+        include_bytes!("../../../resources/fonts/Literata-Italic.ttf"),
+    ),
+    (
+        "Literata-SemiBold.ttf",
+        "Literata",
+        include_bytes!("../../../resources/fonts/Literata-SemiBold.ttf"),
+    ),
+    (
+        "Literata-Bold.ttf",
+        "Literata",
+        include_bytes!("../../../resources/fonts/Literata-Bold.ttf"),
+    ),
+    (
+        "Literata-BoldItalic.ttf",
+        "Literata",
+        include_bytes!("../../../resources/fonts/Literata-BoldItalic.ttf"),
+    ),
 ];
 
 struct Fonts {
@@ -204,7 +269,16 @@ mod tests {
     #[test]
     fn only_bundled_fonts_are_visible() {
         let families = bundled_families();
-        assert_eq!(families, ["cormorant garamond", "eb garamond"]);
+        assert_eq!(
+            families,
+            [
+                "cormorant garamond",
+                "eb garamond",
+                "libre baskerville",
+                "literata",
+                "spectral"
+            ]
+        );
         assert!(has_family(" EB Garamond "));
         assert!(!has_family("Times New Roman"));
     }

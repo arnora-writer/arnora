@@ -2,27 +2,39 @@
   import { onDestroy, onMount, untrack } from "svelte";
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import { Button, Field, Notice } from "$press/svelte";
-  import { BookOpen, Download, Loader2, Plus, X } from "lucide-svelte";
+  import { BookOpen, Download, FileText, Loader2, Plus, X } from "lucide-svelte";
   import { save } from "../../utils/nativeDialog";
   import { saveProseBefore } from "../../utils/proseFlush";
   import type {
+    CoverSpecReport,
     Edition,
     EditionKind,
     EpubReport,
     MatterItem,
     PenNameProfile,
+    PreflightIssue,
     Preset,
     PrintPreview,
     PrintReport,
   } from "./types";
   import { publishApi } from "./api";
-  import { EDITION_KINDS, debounce, isPrint, kindInfo, uniqueEditionName } from "./model";
+  import {
+    EDITION_KINDS,
+    coverSummary,
+    debounce,
+    ebookIssues,
+    errorCount,
+    isPrint,
+    kindInfo,
+    uniqueEditionName,
+  } from "./model";
   import BookSetupSection from "./BookSetupSection.svelte";
   import MatterSection from "./MatterSection.svelte";
   import DesignSection from "./DesignSection.svelte";
   import PageSection from "./PageSection.svelte";
   import PrintPreviewPane from "./PrintPreviewPane.svelte";
   import EbookPreviewPane from "./EbookPreviewPane.svelte";
+  import PreflightPanel from "./PreflightPanel.svelte";
 
   let {
     projectId,
@@ -60,7 +72,8 @@
   let exporting = $state(false);
   let report = $state<PrintReport | null>(null);
   let epubReport = $state<EpubReport | null>(null);
-  let ebookWarnings = $state<string[]>([]);
+  let ebookPreflight = $state<PreflightIssue[]>([]);
+  let coverReport = $state<CoverSpecReport | null>(null);
   let confirmDelete = $state(false);
   let adding = $state(false);
 
@@ -127,6 +140,7 @@
     edits++;
     report = null;
     epubReport = null;
+    coverReport = null;
     editions = editions.map((e) => (e.id === id ? { ...e, ...patch } : e));
     saveEdition(id);
   }
@@ -138,7 +152,8 @@
     confirmDelete = false;
     report = null;
     epubReport = null;
-    ebookWarnings = [];
+    coverReport = null;
+    ebookPreflight = [];
     facts = null;
     previewError = null;
   }
@@ -191,9 +206,9 @@
 
   // ---- Export ----
 
-  function fileName(e: Edition, extension: "pdf" | "epub"): string {
+  function fileName(e: Edition, extension: "pdf" | "epub", suffix = ""): string {
     const title = (e.title?.trim() || projectTitle).replace(/[\\/:*?"<>|]+/g, "").trim();
-    return `${title || "Book"} - ${e.name}.${extension}`;
+    return `${title || "Book"} - ${e.name}${suffix}.${extension}`;
   }
 
   async function exportPdf() {
@@ -210,6 +225,25 @@
       report = await publishApi.exportPrintPdf(edition.id, path);
     } catch (error) {
       fail(`Couldn't export the PDF: ${error}`);
+    } finally {
+      exporting = false;
+    }
+  }
+
+  async function exportCoverSpec() {
+    if (!edition) return;
+    saveEdition.flush();
+    message = null;
+    try {
+      const path = await save({
+        defaultPath: fileName(edition, "pdf", " - Cover spec"),
+        filters: [{ name: "PDF", extensions: ["pdf"] }],
+      });
+      if (!path) return;
+      exporting = true;
+      coverReport = await publishApi.exportCoverSpec(edition.id, path);
+    } catch (error) {
+      fail(`Couldn't export the cover spec: ${error}`);
     } finally {
       exporting = false;
     }
@@ -256,9 +290,11 @@
     onClose();
   }
 
-  const warnings = $derived(
-    print ? (report?.warnings ?? facts?.warnings ?? []) : (epubReport?.warnings ?? ebookWarnings)
+  // Live preflight follows the preview; after an export, what it reported.
+  const issues = $derived(
+    print ? (facts?.preflight ?? report?.preflight ?? []) : ebookIssues(ebookPreflight, epubReport)
   );
+  const blocking = $derived(errorCount(print ? (facts?.preflight ?? []) : ebookPreflight));
   const savedPath = $derived(print ? report?.path : epubReport?.path);
   const initialTitle = untrack(() => projectTitle);
 </script>
@@ -470,24 +506,29 @@
           <EbookPreviewPane
             editionId={edition.id}
             {revision}
-            onWarnings={(w, e) => {
-              ebookWarnings = w;
+            onPreflight={(w, e) => {
+              ebookPreflight = w;
               previewError = e;
             }}
           />
         {/if}
 
         <footer class="pw-report">
-          {#if warnings.length}
-            <div class="pw-warnings" role="status">
-              <strong
-                >{warnings.length === 1
-                  ? "1 thing to check"
-                  : `${warnings.length} things to check`}</strong
+          {#if !previewError}
+            <PreflightPanel {issues} checking={print && !facts} />
+          {/if}
+          {#if print && facts?.cover}
+            <p class="ka-help pw-check" data-testid="cover-summary">
+              {coverSummary(facts.cover)}.
+            </p>
+          {/if}
+          {#if print && coverReport}
+            <div class="pw-done" role="status">
+              <span
+                >Saved the cover spec to <code>{coverReport.pdfPath}</code> and its Markdown sheet</span
               >
-              <ul>
-                {#each warnings as w, i (i)}<li>{w}</li>{/each}
-              </ul>
+              <Button variant="ghost" onclick={() => reveal(coverReport!.pdfPath)}>Show file</Button
+              >
             </div>
           {/if}
           {#if savedPath}
@@ -521,19 +562,34 @@
           {/if}
           <div class="pw-export">
             {#if print}
-              <Button busy={exporting} disabled={!!previewError} onclick={exportPdf}
+              <Button busy={exporting} disabled={!!previewError || blocking > 0} onclick={exportPdf}
                 ><Download class="w-5 h-5" aria-hidden="true" />{exporting
                   ? "Exporting…"
                   : "Export print PDF"}</Button
               >
-              {#if previewError}<span class="ka-help">Fix the preview error first.</span>{/if}
+              <Button
+                variant="secondary"
+                disabled={exporting || !!previewError || !facts}
+                onclick={exportCoverSpec}
+                ><FileText class="w-5 h-5" aria-hidden="true" />Export cover spec</Button
+              >
+              {#if previewError}<span class="ka-help">Fix the preview error first.</span>
+              {:else if blocking}<span class="ka-help"
+                  >Fix the {blocking === 1 ? "preflight error" : `${blocking} preflight errors`} first.</span
+                >{/if}
             {:else}
-              <Button busy={exporting} disabled={!!previewError} onclick={exportEpub}
+              <Button
+                busy={exporting}
+                disabled={!!previewError || blocking > 0}
+                onclick={exportEpub}
                 ><Download class="w-5 h-5" aria-hidden="true" />{exporting
                   ? "Exporting…"
                   : "Export EPUB"}</Button
               >
-              {#if previewError}<span class="ka-help">Fix the preview error first.</span>{/if}
+              {#if previewError}<span class="ka-help">Fix the preview error first.</span>
+              {:else if blocking}<span class="ka-help"
+                  >Fix the {blocking === 1 ? "preflight error" : `${blocking} preflight errors`} first.</span
+                >{/if}
             {/if}
           </div>
         </footer>
@@ -775,18 +831,6 @@
     padding: var(--space-s) var(--space-m);
     border-top: var(--border-hair);
     background: var(--color-bg);
-  }
-  .pw-warnings {
-    display: grid;
-    gap: var(--space-3xs);
-    max-height: 140px;
-    overflow: auto;
-  }
-  .pw-warnings ul {
-    margin: 0;
-    padding-left: var(--space-m);
-    font: var(--text-small) / 1.5 var(--font-ui);
-    color: var(--color-text-muted);
   }
   .pw-done {
     display: flex;

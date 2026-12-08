@@ -8,9 +8,10 @@
 
 use super::ir;
 use super::platform::{platform_for, Platform};
+use super::preflight::{self, Issue};
 use super::print_layout::{build_print_doc, PrintDoc, PrintInputs};
 use super::typst_world::{compile_book, compile_source, has_family, Compiled};
-use crate::db::publish::{self as pdb, MarginsIn, PresetSettings, STARLING_PERCH_PRESET_ID};
+use crate::db::publish::{self as pdb, MarginsIn, PresetSettings, STARGAZER_PRESET_ID};
 use base64::Engine;
 use rusqlite::Connection;
 use serde::Serialize;
@@ -63,7 +64,7 @@ pub fn gather_edition(
 ) -> Result<PrintInputs, String> {
     let preset_id = match edition.preset_id {
         Some(id) => id,
-        None => Uuid::parse_str(STARLING_PERCH_PRESET_ID).map_err(|e| e.to_string())?,
+        None => Uuid::parse_str(STARGAZER_PRESET_ID).map_err(|e| e.to_string())?,
     };
     let preset: PresetSettings = pdb::get_preset(conn, &preset_id)
         .map_err(|e| e.to_string())?
@@ -132,6 +133,7 @@ pub struct Layout {
     pub doc: PrintDoc,
     pub page_count: usize,
     pub passes: usize,
+    /// What the Typst compiler warned about. Preflight reports these.
     pub warnings: Vec<String>,
 }
 
@@ -144,7 +146,7 @@ fn check_fonts(doc: &PrintDoc) -> Result<(), String> {
     for font in [&doc.settings.body_font, &doc.settings.heading_font] {
         if !has_family(font) {
             return Err(format!(
-                "The font \u{201C}{font}\u{201D} isn't bundled with Arnora Writer yet. Pick a preset that uses EB Garamond or Cormorant Garamond."
+                "The font \u{201C}{font}\u{201D} isn't bundled with Arnora Writer. Pick one of the bundled fonts in Design."
             ));
         }
     }
@@ -187,15 +189,12 @@ pub fn lay_out(
         }
     };
 
-    let mut warnings = compiled.warnings;
-    warnings.extend(platform.margin_warnings(&doc.settings.margins_in, page_count, bleed));
-    warnings.extend(platform.page_count_warnings(page_count));
     Ok(Layout {
         document: compiled.document,
         doc,
         page_count,
         passes,
-        warnings,
+        warnings: compiled.warnings,
     })
 }
 
@@ -291,10 +290,11 @@ pub struct PrintReport {
     pub bleed: bool,
     pub margins_in: MarginsIn,
     pub passes: usize,
-    pub warnings: Vec<String>,
+    /// Preflight warnings (errors stop the export before it writes).
+    pub preflight: Vec<Issue>,
 }
 
-pub fn report(layout: &Layout, path: &str) -> PrintReport {
+pub fn report(layout: &Layout, path: &str, preflight: Vec<Issue>) -> PrintReport {
     let s = &layout.doc.settings;
     PrintReport {
         path: path.to_string(),
@@ -304,20 +304,32 @@ pub fn report(layout: &Layout, path: &str) -> PrintReport {
         bleed: s.bleed,
         margins_in: s.margins_in,
         passes: layout.passes,
-        warnings: layout.warnings.clone(),
+        preflight,
     }
 }
 
-/// Lay out, export and write an edition's PDF to `path`.
+/// Preflight a laid-out edition.
+pub fn preflight_for(layout: &Layout, inputs: &PrintInputs) -> Result<Vec<Issue>, String> {
+    let platform = platform_for(inputs.edition.kind)
+        .ok_or_else(|| "Print PDFs are only for print editions.".to_string())?;
+    Ok(preflight::check_print(layout, &inputs.edition, platform))
+}
+
+/// Lay out and preflight an edition, then export and write its PDF to
+/// `path`. Preflight errors stop it before anything is written.
 pub fn write_print_pdf(
     inputs: &PrintInputs,
     path: &str,
     timestamp: Datetime,
 ) -> Result<PrintReport, String> {
     let layout = lay_out_inputs(inputs)?;
+    let issues = preflight_for(&layout, inputs)?;
+    if let Some(message) = preflight::blocking_message(&issues) {
+        return Err(message);
+    }
     let pdf = export_pdf(&layout, timestamp)?;
     std::fs::write(path, pdf).map_err(|e| format!("Couldn't write {path}: {e}"))?;
-    Ok(report(&layout, path))
+    Ok(report(&layout, path, issues))
 }
 
 /// The current UTC time as a Typst datetime, for the PDF's dates.

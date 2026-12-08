@@ -32,7 +32,7 @@ fn inputs() -> PrintInputs {
     edition.subtitle = Some("A \"Tale\"".into());
     edition.isbn = Some("978-0".into());
     let mut profile = PenNameProfile::new("Ann Author".into());
-    profile.imprint = Some("Greyfin Press".into());
+    profile.imprint = Some("Harbor Lane Press".into());
     PrintInputs {
         book: Book {
             project_id,
@@ -301,7 +301,7 @@ fn matter_pages_get_their_layouts_and_starts() {
         panic!()
     };
     assert_eq!(subtitle.as_deref(), Some("A \u{201C}Tale\u{201D}"));
-    assert_eq!(imprint.as_deref(), Some("Greyfin Press"));
+    assert_eq!(imprint.as_deref(), Some("Harbor Lane Press"));
     assert_eq!(folios, "i");
     let PrintSection::Matter {
         heading, blocks, ..
@@ -406,7 +406,7 @@ fn custom_headings_and_copyright_text_win() {
     templated.profile.as_mut().unwrap().copyright_template = Some("(c) {year} {imprint}".into());
     assert_eq!(
         body_text(&build_print_doc(&templated, false)),
-        "(c) 2026 Greyfin Press"
+        "(c) 2026 Harbor Lane Press"
     );
 }
 

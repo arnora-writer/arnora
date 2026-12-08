@@ -152,6 +152,62 @@ export interface PreviewPage {
   dataUrl: string;
 }
 
+// Preflight and cover spec (commands/publish/preflight.rs, cover_spec.rs)
+
+export interface PreflightIssue {
+  severity: "error" | "warning";
+  /** Stable rule id, e.g. `margin`, `missing-glyph`, `isbn-missing`. */
+  code: string;
+  message: string;
+  /** 1-based page, when the issue is about one page. */
+  page: number | null;
+}
+
+/** A box on the full cover, in inches from its top-left corner. */
+export interface CoverBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface CoverSpec {
+  platform: string;
+  caseLaminate: boolean;
+  title: string;
+  author: string;
+  isbn: string | null;
+  trimWidthIn: number;
+  trimHeightIn: number;
+  pageCount: number;
+  paper: "white" | "cream";
+  spineWidthIn: number;
+  /** False when the spine is an estimate to check against the platform. */
+  spineExact: boolean;
+  spineTextAllowed: boolean;
+  spineTextMinPages: number;
+  spineTextClearanceIn: number;
+  bleedIn: number;
+  hingeIn: number;
+  safeIn: number;
+  fullWidthIn: number;
+  fullHeightIn: number;
+  fullWidthPx: number;
+  fullHeightPx: number;
+  back: CoverBox;
+  spine: CoverBox;
+  front: CoverBox;
+  barcode: CoverBox;
+  source: string;
+  templateNote: string;
+}
+
+export interface CoverSpecReport {
+  pdfPath: string;
+  markdownPath: string;
+  spec: CoverSpec;
+}
+
 export interface PrintPreview {
   pageCount: number;
   trimWidthIn: number;
@@ -159,7 +215,9 @@ export interface PrintPreview {
   bleed: boolean;
   marginsIn: MarginsIn;
   passes: number;
-  warnings: string[];
+  /** Errors first; any error blocks export. */
+  preflight: PreflightIssue[];
+  cover: CoverSpec;
   pages: PreviewPage[];
 }
 
@@ -171,7 +229,8 @@ export interface PrintReport {
   bleed: boolean;
   marginsIn: MarginsIn;
   passes: number;
-  warnings: string[];
+  /** The warnings that remained; errors stop the export. */
+  preflight: PreflightIssue[];
 }
 
 // Retail EPUB (commands/publish/mod.rs, epubcheck.rs)
@@ -180,6 +239,8 @@ export interface EpubPreview {
   /** One HTML page: the EPUB's documents and stylesheet, images inlined. */
   html: string;
   warnings: string[];
+  /** The warnings as issues, plus errors that block export (a bad ISBN). */
+  preflight: PreflightIssue[];
   documentCount: number;
 }
 

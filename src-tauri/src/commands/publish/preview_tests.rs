@@ -17,7 +17,7 @@ fn inputs(kind: EditionKind, adjust: impl FnOnce(&mut crate::db::publish::Editio
     let project_id = Uuid::new_v4();
     conn.execute(
         "INSERT INTO projects (id, name, source_type, created_at, modified_at, author_pen_name)
-         VALUES (?1, 'The Starling Ledger', 'Blank', datetime('now'), datetime('now'), 'Freja Skogdahl')",
+         VALUES (?1, 'The Lantern Ledger', 'Blank', datetime('now'), datetime('now'), 'Mara Quill')",
         params![project_id.to_string()],
     )
     .unwrap();
@@ -43,14 +43,18 @@ fn preview_without_pages_reports_the_layout_only() {
         preview.page_count > 2,
         "{} pages, {:?}",
         preview.page_count,
-        preview.warnings
+        preview.preflight
     );
     assert!(preview.pages.is_empty());
     assert_eq!((preview.trim_width_in, preview.trim_height_in), (6.0, 9.0));
     assert!(!preview.bleed);
     assert!(preview.passes >= 1);
     // A two-chapter book is under KDP's 24-page minimum.
-    assert!(preview.warnings.iter().any(|w| w.contains("24")));
+    assert!(preview
+        .preflight
+        .iter()
+        .any(|i| i.code == "page-count" && i.message.contains("24")));
+    assert_eq!(preview.cover.page_count, preview.page_count);
 }
 
 #[test]
