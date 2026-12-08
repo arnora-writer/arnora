@@ -4,6 +4,25 @@ All notable changes to this project will be documented in this file.
 
 This changelog is automatically generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.1.0] (unreleased)
+
+The first Arnora Writer release, built on Kindling 1.4.1.
+
+### Features
+
+- **Publish workspace** with live print and ebook previews.
+- **Print PDF** for KDP paperback, KDP hardcover and IngramSpark: PDF/A-1b, every font embedded, trim and bleed boxes, gutters by page count, typeset with Typst.
+- **Retail EPUB 3** for KDP, Draft2Digital, Apple Books and Kobo, validated with EPUBCheck when it is installed.
+- **Word and Google Docs import** (`.docx`) with a chapter and scene mapping preview.
+- **Front and back matter** and reusable **pen-name profiles** for copyright, imprint and "Also by" pages.
+- **Preflight** checks against each platform's rules, and a **cover spec sheet** with a full-size cover template PDF.
+- Three built-in presets: **Stargazer**, **Moonfish** and **Bitterling**.
+
+### Changes from Kindling
+
+- Own app identity (`com.arnorawriter.app`) and data folder, so it never shares a library with Kindling.
+- No auto-updater and no Send Feedback: the app makes no network calls of its own.
+
 ## [1.4.1](https://github.com/smith-and-web/kindling/compare/v1.4.0...v1.4.1) (2026-12-01)
 
 ### Bug Fixes

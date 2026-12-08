@@ -118,30 +118,25 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Tauri updater signing (required for auto-updates)
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          # Apple code signing and notarization (only effective on macOS runners)
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          # Arnora Writer has no auto-updater, so there is no updater signing key
+          # and no latest.json. Builds are not code-signed yet. To sign and
+          # notarize macOS builds later, add the APPLE_CERTIFICATE,
+          # APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY, APPLE_TEAM_ID,
+          # APPLE_ID and APPLE_PASSWORD secrets and pass them here.
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: "Kindling ${{ github.ref_name }}"
+          releaseName: "Arnora Writer ${{ github.ref_name }}"
           releaseBody: |
             ## Installation
 
             Download the appropriate installer for your platform:
-            - **macOS**: `Kindling_*_universal.dmg` (works on both Apple Silicon and Intel Macs)
-            - **Windows**: `Kindling_*_x64-setup.exe` (or `Kindling_*_x64_en-US.msi`)
-            - **Linux**: `Kindling_*_amd64.AppImage`, `Kindling_*_amd64.deb` or `Kindling-*-1.x86_64.rpm`
+            - **macOS**: `Arnora.Writer_*_universal.dmg` (works on both Apple Silicon and Intel Macs)
+            - **Windows**: `Arnora.Writer_*_x64-setup.exe` (or `Arnora.Writer_*_x64_en-US.msi`)
+            - **Linux**: `Arnora.Writer_*_amd64.AppImage`, `Arnora.Writer_*_amd64.deb` or `Arnora.Writer-*-1.x86_64.rpm`
 
             ### First-Time Installation Notes
 
-            **macOS**: This app is code-signed and notarized by Apple.
+            **macOS**: This build is not code-signed yet. The first time, right-click the app, choose "Open", then confirm.
 
             **Windows**: You may see a SmartScreen warning. Click "More info" then "Run anyway".
 
@@ -155,7 +150,7 @@ jobs:
 
             ---
 
-            [Full Changelog](https://github.com/smith-and-web/kindling/blob/main/CHANGELOG.md)
+            [Full Changelog](https://github.com/arnora-writer/arnora/blob/main/CHANGELOG.md)
           releaseDraft: true
           prerelease: ${{ contains(github.ref_name, 'alpha') || contains(github.ref_name, 'beta') || contains(github.ref_name, 'rc') }}
           args: ${{ matrix.args }}
@@ -168,9 +163,7 @@ jobs:
   #  - the bundled libwayland-client shadows the host copy, so a host Mesa newer
   #    than the runner's wayland cannot create an EGL display
   #    ("Could not create default EGL display: EGL_BAD_PARAMETER", mesa#11316).
-  # Repack the published AppImage once for both, re-sign it for the updater, and
-  # point latest.json at the new signature. Runs after every matrix job so no
-  # tauri-action run can merge an old signature back into latest.json.
+  # Repack the published AppImage once for both. Runs after every matrix job.
   appimage:
     name: Repack AppImage Bundles
     needs: release
@@ -192,10 +185,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y squashfs-tools
 
-      - name: Download AppImage and latest.json
+      - name: Download AppImage
         run: |
           mkdir -p artifacts
-          gh release download "$TAG" --dir artifacts --pattern '*.AppImage' --pattern latest.json
+          gh release download "$TAG" --dir artifacts --pattern '*.AppImage'
           ls -l artifacts
 
       - name: Repack AppImage
@@ -211,41 +204,10 @@ jobs:
             scripts/check-appimage-wayland.sh "$f"
           done
 
-      - name: Re-sign AppImage for the updater
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: |
-          cli="$(node -p "require('./package-lock.json').packages['node_modules/@tauri-apps/cli'].version")"
-          # Bind the signature to the version latest.json announces, as tauri build does.
-          version="$(jq -er .version artifacts/latest.json)"
-          for f in artifacts/*.AppImage; do
-            rm -f "$f.sig"
-            npx --yes "@tauri-apps/cli@$cli" signer sign --app-version "$version" "$f"
-            test -s "$f.sig"
-          done
-
-      - name: Point latest.json at the new signature
-        run: |
-          for f in artifacts/*.AppImage; do
-            name="$(basename "$f")"
-            sig="$(cat "$f.sig")"
-            jq --arg name "$name" --arg sig "$sig" '
-              .platforms |= with_entries(
-                if (.value.url | endswith("/" + $name)) then .value.signature = $sig else . end)
-            ' artifacts/latest.json > artifacts/latest.json.new
-            # Every entry pointing at this AppImage must now carry its new signature.
-            jq -e --arg name "$name" --arg sig "$sig" '
-              [.platforms[] | select(.url | endswith("/" + $name))]
-              | length > 0 and all(.signature == $sig)
-            ' artifacts/latest.json.new
-            mv artifacts/latest.json.new artifacts/latest.json
-          done
-
       - name: Replace release assets
         run: |
           gh release upload "$TAG" --clobber \
-            artifacts/*.AppImage artifacts/*.AppImage.sig artifacts/latest.json
+            artifacts/*.AppImage
 
   checksums:
     name: Generate Checksums
