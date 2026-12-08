@@ -397,6 +397,8 @@ pub fn run() {
             commands::publish::export_epub,
             commands::publish::epubcheck_status,
             commands::publish::render_print_preview,
+            commands::publish::docx_import::preview_docx_import,
+            commands::publish::docx_import::import_docx,
             commands::get_tags,
             commands::create_tag,
             commands::update_tag,

@@ -82,6 +82,17 @@ const formats = {
     references: false,
     sync: false,
   },
+  // Arnora Writer: Word files and Google Docs downloads, via a mapping preview.
+  docx: {
+    command: "import_docx",
+    sourceType: "Docx",
+    filters: [{ name: "Word Document", extensions: ["docx"] }],
+    get label() {
+      return t("logic.importFormat.docx");
+    },
+    references: false,
+    sync: false,
+  },
 } satisfies Record<string, ImportFormat>;
 
 export type ImportType = keyof typeof formats;

@@ -18,6 +18,7 @@
   import SettingsDialog from "./lib/components/SettingsDialog.svelte";
   import ExportDialog from "./lib/components/ExportDialog.svelte";
   import PublishWorkspace from "./lib/components/publish/PublishWorkspace.svelte";
+  import DocxImportDialog from "./lib/components/publish/DocxImportDialog.svelte";
   import ExportSuccessDialog from "./lib/components/ExportSuccessDialog.svelte";
   import ErrorToast from "./lib/components/ErrorToast.svelte";
   import ImportProgressDialog from "./lib/components/ImportProgressDialog.svelte";
@@ -764,6 +765,8 @@
       }
     }}
   />
+
+  <DocxImportDialog />
 
   {#if showReferenceClassificationDialog && referenceClassificationProjectId}
     <ReferenceClassificationDialog
