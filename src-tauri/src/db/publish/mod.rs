@@ -1,0 +1,197 @@
+//! Arnora Writer publish tables: editions, front/back matter, presets,
+//! pen-name profiles and per-chapter/scene print overrides.
+//!
+//! Everything here is additive. Kindling's own tables are never altered; the
+//! only hook in upstream code is the [`initialize`] call at the end of
+//! `db::schema::initialize_schema`.
+
+pub mod models;
+mod queries;
+
+pub use models::*;
+pub use queries::*;
+
+use rusqlite::{params, Connection, Result};
+use uuid::Uuid;
+
+/// Create the publish tables (idempotent) and refresh the built-in presets.
+pub fn initialize(conn: &Connection) -> Result<()> {
+    conn.execute_batch(
+        r#"
+        CREATE TABLE IF NOT EXISTS pen_name_profiles (
+            id TEXT PRIMARY KEY,
+            pen_name TEXT NOT NULL,
+            imprint TEXT,
+            logo_path TEXT,
+            copyright_template TEXT,
+            also_by TEXT NOT NULL DEFAULT '[]',
+            bio_html TEXT,
+            website TEXT,
+            newsletter_url TEXT,
+            created_at TEXT NOT NULL,
+            modified_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS presets (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            imprint TEXT,
+            builtin INTEGER NOT NULL DEFAULT 0,
+            based_on TEXT REFERENCES presets(id) ON DELETE SET NULL,
+            settings TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL,
+            modified_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS editions (
+            id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            name TEXT NOT NULL,
+            kind TEXT NOT NULL CHECK (kind IN ('paperback', 'hardcover', 'ingram', 'epub')),
+            trim_size TEXT,
+            paper TEXT CHECK (paper IN ('white', 'cream')),
+            preset_id TEXT REFERENCES presets(id) ON DELETE SET NULL,
+            pen_name_profile_id TEXT REFERENCES pen_name_profiles(id) ON DELETE SET NULL,
+            title TEXT,
+            subtitle TEXT,
+            series_name TEXT,
+            series_number TEXT,
+            isbn TEXT,
+            settings TEXT NOT NULL DEFAULT '{}',
+            position INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            modified_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS matter_items (
+            id TEXT PRIMARY KEY,
+            project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL,
+            placement TEXT NOT NULL CHECK (placement IN ('front', 'back')),
+            position INTEGER NOT NULL,
+            title TEXT,
+            content_html TEXT NOT NULL DEFAULT '',
+            all_editions INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            modified_at TEXT NOT NULL
+        );
+
+        -- Used only when matter_items.all_editions = 0.
+        CREATE TABLE IF NOT EXISTS matter_item_editions (
+            matter_item_id TEXT NOT NULL REFERENCES matter_items(id) ON DELETE CASCADE,
+            edition_id TEXT NOT NULL REFERENCES editions(id) ON DELETE CASCADE,
+            PRIMARY KEY (matter_item_id, edition_id)
+        );
+
+        -- One row per chapter or scene with overrides; exactly one target is set.
+        -- NULL flag columns inherit the preset.
+        CREATE TABLE IF NOT EXISTS scene_print_flags (
+            chapter_id TEXT UNIQUE REFERENCES chapters(id) ON DELETE CASCADE,
+            scene_id TEXT UNIQUE REFERENCES scenes(id) ON DELETE CASCADE,
+            start_on_recto INTEGER,
+            drop_cap INTEGER,
+            ornament INTEGER,
+            CHECK ((chapter_id IS NULL) <> (scene_id IS NULL))
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_editions_project ON editions(project_id);
+        CREATE INDEX IF NOT EXISTS idx_matter_items_project ON matter_items(project_id);
+        CREATE INDEX IF NOT EXISTS idx_matter_item_editions_edition ON matter_item_editions(edition_id);
+        "#,
+    )?;
+    seed_builtin_presets(conn)
+}
+
+/// Built-in preset ids. Fixed so editions keep pointing at them across launches.
+pub const STARLING_PERCH_PRESET_ID: &str = "5b3c1f2e-0a6d-4c1e-9f51-7a2d3e4b5c01";
+pub const GREYFIN_PRESET_ID: &str = "5b3c1f2e-0a6d-4c1e-9f51-7a2d3e4b5c02";
+pub const LARKMEADOW_PRESET_ID: &str = "5b3c1f2e-0a6d-4c1e-9f51-7a2d3e4b5c03";
+
+/// The three imprint presets from PLAN.md section 5. These are placeholders to
+/// tune against real books; Phase 2 and 6 refine them.
+pub fn builtin_presets() -> Vec<(&'static str, &'static str, &'static str, PresetSettings)> {
+    let base = PresetSettings::default();
+    vec![
+        (
+            STARLING_PERCH_PRESET_ID,
+            "Starling Perch",
+            "Starling Perch Books",
+            PresetSettings {
+                body_font: "EB Garamond".into(),
+                heading_font: "Cormorant Garamond".into(),
+                chapter_sink_in: 2.25,
+                drop_cap: true,
+                small_caps_lead_in: true,
+                scene_break_glyph: "❦".into(),
+                ..base.clone()
+            },
+        ),
+        (
+            GREYFIN_PRESET_ID,
+            "Greyfin",
+            "Greyfin Press",
+            PresetSettings {
+                body_font: "Crimson Pro".into(),
+                heading_font: "Libre Baskerville".into(),
+                body_size_pt: 11.5,
+                leading_pt: 15.0,
+                chapter_number_style: ChapterNumberStyle::Numeral,
+                drop_cap: false,
+                small_caps_lead_in: true,
+                scene_break_glyph: "—".into(),
+                small_caps_running_heads: true,
+                ..base.clone()
+            },
+        ),
+        (
+            LARKMEADOW_PRESET_ID,
+            "Larkmeadow",
+            "Larkmeadow Books",
+            PresetSettings {
+                body_font: "Literata".into(),
+                heading_font: "Literata".into(),
+                body_size_pt: 10.5,
+                leading_pt: 15.0,
+                heading_align: HeadingAlign::Left,
+                chapter_sink_in: 1.75,
+                drop_cap: false,
+                small_caps_lead_in: false,
+                scene_break_glyph: "✿".into(),
+                ..base
+            },
+        ),
+    ]
+}
+
+/// Insert the built-in presets, or refresh their name and settings if they
+/// already exist (built-ins are read-only, so this loses no user edits).
+fn seed_builtin_presets(conn: &Connection) -> Result<()> {
+    let now = chrono::Utc::now().to_rfc3339();
+    for (id, name, imprint, settings) in builtin_presets() {
+        let json = serde_json::to_string(&settings)
+            .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?;
+        conn.execute(
+            "INSERT INTO presets (id, name, imprint, builtin, based_on, settings, created_at, modified_at)
+             VALUES (?1, ?2, ?3, 1, NULL, ?4, ?5, ?5)
+             ON CONFLICT(id) DO UPDATE SET
+                name = excluded.name,
+                imprint = excluded.imprint,
+                builtin = 1,
+                settings = excluded.settings
+             WHERE presets.settings <> excluded.settings
+                OR presets.name <> excluded.name
+                OR presets.imprint IS NOT excluded.imprint
+                OR presets.builtin <> 1",
+            params![id, name, imprint, json, now],
+        )?;
+    }
+    Ok(())
+}
+
+/// Parse a UUID read from a publish table.
+fn parse_uuid(raw: &str) -> Uuid {
+    Uuid::parse_str(raw).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests;

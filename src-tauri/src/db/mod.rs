@@ -1,5 +1,7 @@
 pub mod detect;
+// Arnora Writer publish tables (editions, matter, presets, pen names, print flags).
 pub mod fields;
+pub mod publish;
 pub mod queries;
 pub mod reference_copy;
 pub mod schema;
