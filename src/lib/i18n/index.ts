@@ -10,6 +10,7 @@
  */
 import { createSubscriber } from "svelte/reactivity";
 import type { Catalog, LanguagePreference, Locale, LocaleEntry } from "./types";
+import { brand } from "$lib/arnora/brand";
 
 /**
  * Supported interface locales, keyed by their catalog directory under `locales/`.
@@ -164,6 +165,7 @@ export function setLocale(locale: Locale): void {
 }
 
 function interpolate(text: string, params?: Record<string, string | number>): string {
+  text = brand(text); // Arnora Writer: show the fork's name instead of Kindling's.
   if (!params) return text;
   let out = text;
   for (const [name, value] of Object.entries(params))

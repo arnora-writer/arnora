@@ -224,8 +224,8 @@
 
       <div class="ka-dialog-body onboarding-body">
         {#if ui.onboardingStep === "welcome"}
-          <img class="onboarding-mark mark-light" src="/brand/kindling-mark.svg" alt="" />
-          <img class="onboarding-mark mark-dark" src="/brand/kindling-mark-reversed.svg" alt="" />
+          <img class="onboarding-mark mark-light" src="/arnora/arnora-mark.svg" alt="" />
+          <img class="onboarding-mark mark-dark" src="/arnora/arnora-mark-reversed.svg" alt="" />
           <p class="onboarding-lede">
             {t("onboarding.welcomeLede")}
           </p>

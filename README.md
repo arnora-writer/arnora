@@ -15,12 +15,12 @@ It does layout only. Your words stay exactly as you wrote them.
 
 ## What it does
 
-| You bring                                                       | You get                                                                   |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| A Word document (`.docx`)                                       | **KDP paperback PDF** at any standard KDP trim, with or without bleed     |
-| A Google Doc, downloaded as `.docx`                             | **KDP hardcover / IngramSpark PDF** (PDF/A-1b, fonts embedded, correct page boxes) |
-| Markdown (`.md`)                                                | **Retail EPUB 3** for KDP, Draft2Digital, Apple Books and Kobo            |
-| A Scrivener 3 project, or a project you wrote in Kindling/Arnora | A **cover spec sheet** with spine width and a full-size cover template PDF |
+| You bring                                                        | You get                                                                            |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| A Word document (`.docx`)                                        | **KDP paperback PDF** at any standard KDP trim, with or without bleed              |
+| A Google Doc, downloaded as `.docx`                              | **KDP hardcover / IngramSpark PDF** (PDF/A-1b, fonts embedded, correct page boxes) |
+| Markdown (`.md`)                                                 | **Retail EPUB 3** for KDP, Draft2Digital, Apple Books and Kobo                     |
+| A Scrivener 3 project, or a project you wrote in Kindling/Arnora | A **cover spec sheet** with spine width and a full-size cover template PDF         |
 
 - **Live previews.** See every print page and the ebook as you change the design.
 - **Front and back matter.** Title, copyright, dedication, epigraph, table of contents,
@@ -41,11 +41,11 @@ It does layout only. Your words stay exactly as you wrote them.
 Three built-in presets give you a finished look in one click. Duplicate one to make it
 your own.
 
-| Preset         | Body / headings                          | Character                                                                 |
-| -------------- | ---------------------------------------- | ------------------------------------------------------------------------- |
-| **Stargazer**  | EB Garamond / Cormorant Garamond         | Classic and literary: centred chapter openings, drop caps, ❦ scene breaks |
-| **Moonfish**   | Spectral / Libre Baskerville             | Crisp and modern: numeral chapters, small-caps running heads, — breaks    |
-| **Bitterling** | Literata / Literata                      | Clean and contemporary: left-aligned headings, ⁂ scene breaks             |
+| Preset         | Body / headings                  | Character                                                                 |
+| -------------- | -------------------------------- | ------------------------------------------------------------------------- |
+| **Stargazer**  | EB Garamond / Cormorant Garamond | Classic and literary: centred chapter openings, drop caps, ❦ scene breaks |
+| **Moonfish**   | Spectral / Libre Baskerville     | Crisp and modern: numeral chapters, small-caps running heads, — breaks    |
+| **Bitterling** | Literata / Literata              | Clean and contemporary: left-aligned headings, ⁂ scene breaks             |
 
 All fonts are bundled under the SIL Open Font License, so nothing is downloaded and
 every font is embedded in your PDF and, if you choose, your EPUB.
@@ -156,10 +156,12 @@ Copyright (c) 2025 Josh Smith
 Copyright (c) 2026 Arnora Writer contributors
 ```
 
-The design-system files mirrored from Press (`src/styles/press/`, `DESIGN_GUIDE.md`) are
-not covered by the MIT licence; see
+The files mirrored from Kindling's Press design system (`src/styles/press/`,
+`DESIGN_GUIDE.md`, and Kindling's brand artwork in `static/brand/`, `static/favicon.*` and
+`static/app-icon.svg`) are not covered by the MIT licence; see
 [Press's rights notice](https://github.com/smith-and-web/press/blob/main/LICENSE.md).
-The bundled fonts are distributed under the SIL Open Font License, with each licence next
+Arnora Writer does not display Kindling's artwork; its own placeholder logo and app icon
+are in `static/arnora/` and `src-tauri/icons/`. The bundled fonts are distributed under the SIL Open Font License, with each licence next
 to its font in `static/fonts/licenses/` and `src-tauri/resources/fonts/`.
 
 ## Acknowledgments

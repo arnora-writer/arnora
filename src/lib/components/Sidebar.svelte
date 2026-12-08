@@ -1445,14 +1445,14 @@
       </button>
       <img
         class="sb-rail-flame on-light"
-        src="/brand/kindling-flame.svg"
+        src="/arnora/arnora-icon.svg"
         alt=""
         width="24"
         height="24"
       />
       <img
         class="sb-rail-flame on-dark"
-        src="/brand/kindling-flame-reversed.svg"
+        src="/arnora/arnora-icon-reversed.svg"
         alt=""
         width="24"
         height="24"

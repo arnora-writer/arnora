@@ -50,14 +50,8 @@
 
     <div class="ka-dialog-body about">
       <div class="about-identity">
-        <img class="on-light" src="/brand/kindling-mark.svg" alt="" width="88" height="50" />
-        <img
-          class="on-dark"
-          src="/brand/kindling-mark-reversed.svg"
-          alt=""
-          width="88"
-          height="50"
-        />
+        <img class="on-light" src="/arnora/arnora-mark.svg" alt="" width="88" height="50" />
+        <img class="on-dark" src="/arnora/arnora-mark-reversed.svg" alt="" width="88" height="50" />
         <p class="about-tagline">{t("onboarding.aboutDialog.tagline")}</p>
       </div>
 
@@ -104,7 +98,10 @@
         <p class="ka-error" role="alert">{linkError}</p>
       {/if}
 
-      <p class="ka-help">&copy; 2026 Josh Smith</p>
+      <p class="ka-help">
+        Built on Kindling, &copy; 2025 Josh Smith. MIT License. &copy; 2026 Arnora Writer
+        contributors.
+      </p>
     </div>
   </div>
 </div>

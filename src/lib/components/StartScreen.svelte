@@ -217,14 +217,14 @@
         <figure class="brand">
           <img
             class="on-light"
-            src="/brand/kindling-lockup-stacked.svg"
+            src="/arnora/arnora-lockup-stacked.svg"
             alt=""
             width="160"
             height="132"
           />
           <img
             class="on-dark"
-            src="/brand/kindling-lockup-stacked-reversed.svg"
+            src="/arnora/arnora-lockup-stacked-reversed.svg"
             alt=""
             width="160"
             height="132"
