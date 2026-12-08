@@ -20,6 +20,7 @@ pub struct MenuStrings {
     pub import_longform: &'static str,
     pub import_novelwriter: &'static str,
     pub export: &'static str,
+    pub publish: &'static str,
     pub close_project: &'static str,
     pub settings: &'static str,
     pub quit: &'static str,
@@ -50,6 +51,7 @@ pub const EN: MenuStrings = MenuStrings {
     import_longform: "Longform (Index or Vault...)",
     import_novelwriter: "novelWriter (Project Folder)",
     export: "Export...",
+    publish: "Publish…",
     close_project: "Close Project",
     settings: "Settings...",
     quit: "Quit kindling",
@@ -80,6 +82,7 @@ pub const ZH_CN: MenuStrings = MenuStrings {
     import_longform: "Longform（索引或 Vault…）",
     import_novelwriter: "novelWriter（项目文件夹）",
     export: "导出…",
+    publish: "发布…",
     close_project: "关闭项目",
     settings: "设置…",
     quit: "退出 kindling",
@@ -110,6 +113,7 @@ pub const PT_BR: MenuStrings = MenuStrings {
     import_longform: "Longform (Índice ou Vault…)",
     import_novelwriter: "novelWriter (Pasta de Projeto)",
     export: "Exportar…",
+    publish: "Publicar…",
     close_project: "Fechar Projeto",
     settings: "Configurações…",
     quit: "Sair do kindling",
@@ -140,6 +144,7 @@ pub const ES: MenuStrings = MenuStrings {
     import_longform: "Longform (índice o Vault…)",
     import_novelwriter: "novelWriter (carpeta del proyecto)",
     export: "Exportar…",
+    publish: "Publicar…",
     close_project: "Cerrar proyecto",
     settings: "Ajustes…",
     quit: "Salir de kindling",
@@ -170,6 +175,7 @@ pub const RU: MenuStrings = MenuStrings {
     import_longform: "Longform (индекс или Vault…)",
     import_novelwriter: "novelWriter (папка проекта)",
     export: "Экспортировать…",
+    publish: "Опубликовать…",
     close_project: "Закрыть проект",
     settings: "Настройки…",
     quit: "Выйти из kindling",
@@ -200,6 +206,7 @@ pub const DE: MenuStrings = MenuStrings {
     import_longform: "Longform (Index oder Vault…)",
     import_novelwriter: "novelWriter (Projektordner)",
     export: "Exportieren…",
+    publish: "Veröffentlichen…",
     close_project: "Projekt schließen",
     settings: "Einstellungen…",
     quit: "kindling beenden",
@@ -230,6 +237,7 @@ pub const FR: MenuStrings = MenuStrings {
     import_longform: "Longform (index ou Vault…)",
     import_novelwriter: "novelWriter (dossier de projet)",
     export: "Exporter…",
+    publish: "Publier…",
     close_project: "Fermer le projet",
     settings: "Réglages…",
     quit: "Quitter kindling",
@@ -352,6 +360,7 @@ pub fn create_menu(app: &AppHandle<Wry>, bindings: &BTreeMap<String, String>) ->
         .separator()
         .item(&import_submenu)
         .item(&command("export", l.export)?)
+        .item(&command("publish", l.publish)?)
         .separator()
         .item(&command("close_project", l.close_project)?)
         .separator()
@@ -462,6 +471,7 @@ mod tests {
                 import_longform,
                 import_novelwriter,
                 export,
+                publish,
                 close_project,
                 settings,
                 quit,
@@ -491,6 +501,7 @@ mod tests {
                 import_longform,
                 import_novelwriter,
                 export,
+                publish,
                 close_project,
                 settings,
                 quit,
@@ -588,6 +599,7 @@ mod tests {
                 "Longform (Index or Vault...)",
                 "novelWriter (Project Folder)",
                 "Export...",
+                "Publish…",
                 "Close Project",
                 "Settings...",
                 "Quit kindling",

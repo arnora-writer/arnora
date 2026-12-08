@@ -392,6 +392,7 @@ pub fn run() {
             commands::publish::set_print_flags,
             commands::publish::get_book_ir,
             commands::publish::export_print_pdf,
+            commands::publish::preview_print_edition,
             commands::publish::render_print_preview,
             commands::get_tags,
             commands::create_tag,

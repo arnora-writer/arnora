@@ -115,6 +115,7 @@ const catalog: Catalog = {
   "command.find_replace.label": "Найти и заменить",
   "command.find_project.label": "Найти и заменить в проекте",
   "command.export.label": "Экспортировать проект",
+  "command.publish.label": "Опубликовать книгу",
   "command.close_project.label": "Закрыть проект",
   "command.quit.label": "Выйти из Kindling",
   "command.import_plottr.label": "Импортировать Plottr (.pltr)",

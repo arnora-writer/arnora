@@ -1,0 +1,648 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import { invoke } from "@tauri-apps/api/core";
+import { save } from "@tauri-apps/plugin-dialog";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import PublishWorkspace from "./PublishWorkspace.svelte";
+import type { Edition, MatterItem, PenNameProfile } from "./types";
+import {
+  PROJECT_ID,
+  book,
+  edition,
+  matterItem,
+  page,
+  preset,
+  presetSettings,
+  printPreview,
+  profile,
+} from "../../../test/publishFixtures";
+
+type Handler = (args: Record<string, unknown>) => unknown;
+
+let editions: Edition[];
+let matter: MatterItem[];
+let profiles: PenNameProfile[];
+let calls: [string, Record<string, unknown>][];
+let overrides: Record<string, Handler>;
+let nextMatter = 0;
+
+const presets = [
+  preset(),
+  preset({
+    id: "preset-lm",
+    name: "Larkmeadow",
+    imprint: "Larkmeadow Books",
+    settings: presetSettings({ body_font: "Literata", heading_font: "Literata" }),
+  }),
+];
+
+const handlers: Record<string, Handler> = {
+  list_editions: () => editions,
+  list_presets: () => presets,
+  list_pen_name_profiles: () => profiles,
+  list_matter_items: () => matter,
+  create_edition: ({ name, kind }) => {
+    const created = edition({
+      id: `ed-${editions.length + 1}`,
+      name: name as string,
+      kind: kind as Edition["kind"],
+      trim_size: kind === "epub" ? null : "6x9",
+    });
+    editions = [...editions, created];
+    return created;
+  },
+  update_edition: ({ edition: e }) => {
+    editions = editions.map((x) => (x.id === (e as Edition).id ? (e as Edition) : x));
+    return e;
+  },
+  delete_edition: ({ editionId }) => {
+    editions = editions.filter((e) => e.id !== editionId);
+  },
+  create_matter_item: ({ kind, placement }) => {
+    const item = matterItem({
+      id: `m-${++nextMatter}`,
+      kind: kind as MatterItem["kind"],
+      placement: (placement as MatterItem["placement"]) ?? "front",
+      position: matter.length,
+    });
+    matter = [...matter, item];
+    return item;
+  },
+  update_matter_item: ({ item }) => {
+    matter = matter.map((m) => (m.id === (item as MatterItem).id ? (item as MatterItem) : m));
+    return item;
+  },
+  delete_matter_item: ({ matterItemId }) => {
+    matter = matter.filter((m) => m.id !== matterItemId);
+  },
+  reorder_matter_items: ({ matterItemIds }) => {
+    const ids = matterItemIds as string[];
+    matter = matter.map((m) => (ids.includes(m.id) ? { ...m, position: ids.indexOf(m.id) } : m));
+  },
+  create_pen_name_profile: ({ penName }) => {
+    const p = profile({ id: `pn-${profiles.length + 1}`, pen_name: penName as string });
+    profiles = [...profiles, p];
+    return p;
+  },
+  update_pen_name_profile: ({ profile: p }) => {
+    profiles = profiles.map((x) => (x.id === (p as PenNameProfile).id ? (p as PenNameProfile) : x));
+    return p;
+  },
+  delete_pen_name_profile: ({ profileId }) => {
+    profiles = profiles.filter((p) => p.id !== profileId);
+  },
+  get_book_ir: () => book,
+  preview_print_edition: ({ pages }) =>
+    printPreview({
+      pageCount: 3,
+      warnings: ["KDP paperback needs at least 24 pages; this book has 3."],
+      pages: (pages as number[]).filter((n) => n <= 3).map(page),
+    }),
+  export_print_pdf: ({ path }) => ({
+    path,
+    pageCount: 3,
+    trimWidthIn: 6,
+    trimHeightIn: 9,
+    bleed: false,
+    marginsIn: { top: 0.75, bottom: 0.75, inside: 0.5, outside: 0.5 },
+    passes: 1,
+    warnings: [],
+  }),
+};
+
+beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+  editions = [edition()];
+  matter = [];
+  nextMatter = 0;
+  profiles = [profile()];
+  calls = [];
+  overrides = {};
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+    this.dispatchEvent(new Event("close"));
+  };
+  vi.mocked(invoke).mockReset();
+  vi.mocked(invoke).mockImplementation(async (cmd: string, args?: unknown) => {
+    const a = (args ?? {}) as Record<string, unknown>;
+    calls.push([cmd, a]);
+    const handler = overrides[cmd] ?? handlers[cmd];
+    if (!handler) return undefined;
+    return structuredClone(await handler(a));
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+const called = (cmd: string) => calls.filter(([c]) => c === cmd);
+const lastOf = <T>(items: T[]): T | undefined => items[items.length - 1];
+
+async function mount() {
+  const onClose = vi.fn();
+  render(PublishWorkspace, {
+    projectId: PROJECT_ID,
+    projectTitle: "The Starling Ledger",
+    projectAuthor: "Freja",
+    onClose,
+  });
+  await screen.findByRole("tab", { name: /KDP Paperback/ });
+  return { onClose };
+}
+
+async function openSection(name: RegExp) {
+  await fireEvent.click(screen.getByRole("button", { name }));
+}
+
+describe("PublishWorkspace", { timeout: 20000 }, () => {
+  it("opens on the first edition with a print preview and warnings", async () => {
+    await mount();
+    expect(screen.getByRole("heading", { name: "Book setup" })).toBeTruthy();
+    await waitFor(() => expect(screen.getByAltText("Page 1")).toBeTruthy(), { timeout: 2000 });
+    expect(screen.getByAltText("Page 3")).toBeTruthy();
+    expect(screen.getByText(/needs at least 24 pages/)).toBeTruthy();
+    expect(screen.getByText("3 pages")).toBeTruthy();
+    expect(screen.getByText("6 × 9 in")).toBeTruthy();
+    // Single pages view and zoom.
+    await fireEvent.click(screen.getByRole("button", { name: "Single" }));
+    await fireEvent.click(screen.getByRole("button", { name: "100%" }));
+    expect(screen.getByRole("button", { name: "100%" }).getAttribute("aria-pressed")).toBe("true");
+    await fireEvent.click(screen.getByRole("button", { name: "Lay out again" }));
+    await waitFor(() => expect(called("preview_print_edition").length).toBeGreaterThan(1));
+  });
+
+  it("offers the edition types when there are none, and adds one", async () => {
+    editions = [];
+    render(PublishWorkspace, {
+      projectId: PROJECT_ID,
+      projectTitle: "Book",
+      projectAuthor: null,
+      onClose: vi.fn(),
+    });
+    await screen.findByText("Choose your first edition");
+    await fireEvent.click(screen.getByRole("button", { name: /^EPUB/ }));
+    await screen.findByRole("tab", { name: /Ebook/ });
+    expect(called("create_edition")[0][1]).toMatchObject({ name: "Ebook", kind: "epub" });
+    // Ebook editions have no Page section and show the reading preview.
+    expect(screen.queryByRole("button", { name: /^Page/ })).toBeNull();
+    const frame = await screen.findByTitle("Ebook preview");
+    await waitFor(() => expect(frame.getAttribute("srcdoc")).toContain("The Bakery"));
+    await fireEvent.click(screen.getByRole("button", { name: "Phone" }));
+    expect((frame as HTMLIFrameElement).style.width).toBe("375px");
+    expect(screen.getByRole("button", { name: /Export EPUB/ })).toHaveProperty("disabled", true);
+  });
+
+  it("shows a load error and retries", async () => {
+    overrides.list_presets = () => {
+      throw "database locked";
+    };
+    render(PublishWorkspace, {
+      projectId: PROJECT_ID,
+      projectTitle: "Book",
+      projectAuthor: null,
+      onClose: vi.fn(),
+    });
+    await screen.findByText("database locked");
+    delete overrides.list_presets;
+    await fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByRole("tab", { name: /KDP Paperback/ });
+  });
+
+  it("saves book setup edits after a pause", async () => {
+    await mount();
+    await fireEvent.input(screen.getByLabelText("Subtitle"), { target: { value: "A Tale" } });
+    await fireEvent.input(screen.getByLabelText("ISBN"), { target: { value: "978" } });
+    await waitFor(() => expect(called("update_edition").length).toBe(1), { timeout: 2000 });
+    expect(called("update_edition")[0][1].edition).toMatchObject({
+      subtitle: "A Tale",
+      isbn: "978",
+    });
+    await fireEvent.input(screen.getByLabelText("Edition name"), { target: { value: " " } });
+    await fireEvent.input(screen.getByLabelText("Edition name"), { target: { value: "Paper" } });
+    await screen.findByRole("tab", { name: /Paper/ });
+    // Choosing no profile.
+    await fireEvent.change(screen.getByLabelText("Pen-name profile"), { target: { value: "" } });
+    await waitFor(() =>
+      expect(lastOf(called("update_edition"))![1].edition).toMatchObject({
+        pen_name_profile_id: null,
+        name: "Paper",
+      })
+    );
+  });
+
+  it("reports a failed save", async () => {
+    overrides.update_edition = () => {
+      throw "disk full";
+    };
+    await mount();
+    await fireEvent.input(screen.getByLabelText("Title"), { target: { value: "X" } });
+    await screen.findByText(/Couldn't save KDP Paperback: disk full/, undefined, { timeout: 2000 });
+    await fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText(/disk full/)).toBeNull();
+  });
+
+  it("adds, switches and deletes editions", async () => {
+    await mount();
+    await fireEvent.click(screen.getByRole("button", { name: /Add edition/ }));
+    await fireEvent.click(screen.getByRole("button", { name: /^Hardcover/ }));
+    await screen.findByRole("tab", { name: /KDP Hardcover/ });
+    expect(screen.getByRole("tab", { name: /KDP Hardcover/ }).getAttribute("aria-selected")).toBe(
+      "true"
+    );
+    await fireEvent.click(screen.getByRole("tab", { name: /KDP Paperback/ }));
+    await fireEvent.click(screen.getByRole("tab", { name: /KDP Paperback/ }));
+    await fireEvent.click(screen.getByRole("button", { name: "Delete edition…" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Delete edition…" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Delete KDP Paperback" }));
+    await waitFor(() => expect(screen.queryByRole("tab", { name: /KDP Paperback/ })).toBeNull());
+    expect(called("delete_edition")[0][1]).toEqual({ editionId: "ed-1" });
+  });
+
+  it("reports failures to add or delete an edition", async () => {
+    overrides.create_edition = () => {
+      throw "nope";
+    };
+    overrides.delete_edition = () => {
+      throw "locked";
+    };
+    await mount();
+    await fireEvent.click(screen.getByRole("button", { name: /Add edition/ }));
+    await fireEvent.click(screen.getByRole("button", { name: /^IngramSpark/ }));
+    await screen.findByText(/Couldn't add the edition: nope/);
+    await fireEvent.click(screen.getByRole("button", { name: "Delete edition…" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Delete KDP Paperback" }));
+    await screen.findByText(/Couldn't delete KDP Paperback: locked/);
+  });
+
+  it("changes design settings as overrides and resets them", async () => {
+    await mount();
+    await openSection(/^Design/);
+    await fireEvent.click(screen.getByLabelText(/Drop cap/));
+    await fireEvent.input(screen.getByLabelText("Body size, pt"), { target: { value: "12" } });
+    await fireEvent.input(screen.getByLabelText(/Leading, pt/), { target: { value: "99" } });
+    await fireEvent.change(screen.getByLabelText("Chapter number"), {
+      target: { value: "numeral" },
+    });
+    await fireEvent.change(screen.getByLabelText("Heading alignment"), {
+      target: { value: "left" },
+    });
+    await fireEvent.change(screen.getByLabelText("Running heads"), { target: { value: "none" } });
+    await fireEvent.change(screen.getByLabelText("Scene break ornament"), {
+      target: { value: "❦" },
+    });
+    await fireEvent.change(screen.getByLabelText("Body font"), {
+      target: { value: "Cormorant Garamond" },
+    });
+    await fireEvent.change(screen.getByLabelText("Heading font"), {
+      target: { value: "EB Garamond" },
+    });
+    await fireEvent.input(screen.getByLabelText("Chapter sink, in"), { target: { value: "3" } });
+    for (const label of [
+      /Justify paragraphs/,
+      /Small caps lead-in/,
+      /Chapters start on a right-hand page/,
+      /Small caps running heads/,
+    ])
+      await fireEvent.click(screen.getByLabelText(label));
+    expect(screen.getByText(/settings differ from the preset/)).toBeTruthy();
+    await waitFor(() => expect(called("update_edition").length).toBeGreaterThan(0), {
+      timeout: 2000,
+    });
+    expect(lastOf(called("update_edition"))![1].edition).toMatchObject({
+      settings: {
+        preset_overrides: {
+          drop_cap: true,
+          body_size_pt: 12,
+          chapter_number_style: "numeral",
+          heading_align: "left",
+          running_heads: "none",
+          scene_break_glyph: "❦",
+          chapter_sink_in: 3,
+        },
+      },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "Reset to preset" }));
+    expect(screen.queryByText(/differ from the preset/)).toBeNull();
+    // A preset with fonts that aren't bundled warns.
+    await fireEvent.change(screen.getByLabelText("Imprint preset"), {
+      target: { value: "preset-lm" },
+    });
+    await screen.findByText(/Literata isn't bundled yet/);
+    expect(screen.getAllByRole("option", { name: "Literata (not bundled yet)" })).toHaveLength(2);
+    await fireEvent.change(screen.getByLabelText("Body font"), {
+      target: { value: "EB Garamond" },
+    });
+    expect(screen.getByText(/1 setting differs/)).toBeTruthy();
+  });
+
+  it("edits page settings", async () => {
+    await mount();
+    await openSection(/^Page/);
+    await waitFor(() => expect(screen.getByText(/for 3 pages/)).toBeTruthy(), { timeout: 2000 });
+    await fireEvent.change(screen.getByLabelText("Trim size"), { target: { value: "5x8" } });
+    await fireEvent.change(screen.getByLabelText("Trim size"), { target: { value: "custom" } });
+    const custom = screen.getByLabelText("Custom trim, inches");
+    await fireEvent.input(custom, { target: { value: "huge" } });
+    expect(screen.getByText(/Enter width x height/)).toBeTruthy();
+    await fireEvent.input(custom, { target: { value: "5.5x8.25" } });
+    await fireEvent.change(screen.getByLabelText("Trim size"), { target: { value: "6x9" } });
+    await fireEvent.click(screen.getByLabelText("White"));
+    await fireEvent.click(screen.getByLabelText(/^Bleed/));
+    await fireEvent.click(screen.getByLabelText(/Strict widows/));
+    await fireEvent.click(screen.getByLabelText("Off"));
+    await fireEvent.click(screen.getByLabelText("Preset"));
+    await fireEvent.click(screen.getByLabelText("On"));
+    await fireEvent.click(screen.getByLabelText("None"));
+    await fireEvent.click(screen.getByLabelText(/Automatic margins/));
+    const gutter = screen.getByLabelText("Inside (gutter), in");
+    expect((gutter as HTMLInputElement).value).toBe("0.5");
+    await fireEvent.input(gutter, { target: { value: "0.875" } });
+    await fireEvent.input(screen.getByLabelText("Top, in"), { target: { value: "x" } });
+    await fireEvent.input(screen.getByLabelText("Top, in"), { target: { value: "1" } });
+    await fireEvent.input(screen.getByLabelText("Bottom, in"), { target: { value: "0.8" } });
+    await fireEvent.input(screen.getByLabelText("Outside, in"), { target: { value: "0.6" } });
+    await waitFor(
+      () =>
+        expect(lastOf(called("update_edition"))?.[1].edition).toMatchObject({
+          trim_size: "6x9",
+          paper: "white",
+          settings: {
+            bleed: true,
+            strict_widows: true,
+            hyphenation: true,
+            front_matter_folios: "unnumbered",
+            custom_margins_in: { top: 1, bottom: 0.8, inside: 0.875, outside: 0.6 },
+          },
+        }),
+      { timeout: 2000 }
+    );
+    await fireEvent.click(screen.getByLabelText(/Automatic margins/));
+    expect(screen.queryByLabelText("Top, in")).toBeNull();
+  });
+
+  it("adds the standard matter, reorders, edits and deletes pages", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    editions = [edition(), edition({ id: "ed-2", name: "Ebook", kind: "epub", trim_size: null })];
+    await mount();
+    await openSection(/^Matter/);
+    await fireEvent.click(screen.getByRole("button", { name: "Add the standard pages" }));
+    await screen.findByRole("list", { name: "Back matter" });
+    expect(called("create_matter_item")).toHaveLength(9);
+    const front = screen.getByRole("list", { name: "Front matter" });
+    expect(within(front).getAllByRole("listitem")).toHaveLength(6);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Move Half title down" }));
+    await waitFor(() => expect(called("reorder_matter_items")).toHaveLength(1));
+    expect(called("reorder_matter_items")[0][1].matterItemIds).toEqual([
+      "m-2",
+      "m-1",
+      "m-3",
+      "m-4",
+      "m-5",
+      "m-6",
+    ]);
+    await fireEvent.click(screen.getByRole("button", { name: "Move Half title up" }));
+    await waitFor(() => expect(called("reorder_matter_items")).toHaveLength(2));
+
+    // A generated page has nothing to write.
+    await fireEvent.click(screen.getByRole("button", { name: "Title page" }));
+    expect(screen.getByText(/laid out for you/)).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Title page" }));
+    expect(screen.queryByText(/laid out for you/)).toBeNull();
+
+    // A written page: heading, editions, placement.
+    await fireEvent.click(screen.getByRole("button", { name: "Copyright" }));
+    expect(screen.getByText(/pen-name profile's copyright text/)).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Copyright text" })).toBeTruthy();
+    await fireEvent.input(screen.getByLabelText("Heading"), { target: { value: "Legal" } });
+    const group = screen.getByRole("group", { name: "Edit Legal" });
+    await fireEvent.click(within(group).getByLabelText("Ebook"));
+    await waitFor(() =>
+      expect(lastOf(called("update_matter_item"))?.[1].item).toMatchObject({
+        title: "Legal",
+        all_editions: false,
+        edition_ids: ["ed-1"],
+      })
+    );
+    await fireEvent.click(within(group).getByLabelText("Back"));
+    await waitFor(() =>
+      expect(lastOf(called("update_matter_item"))?.[1].item).toMatchObject({ placement: "back" })
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "Delete page" }));
+    await waitFor(() => expect(called("delete_matter_item")).toHaveLength(1));
+    expect(screen.queryByRole("group", { name: /Edit Legal/ })).toBeNull();
+
+    // Add one more from the picker.
+    await fireEvent.change(screen.getByLabelText("Add page"), { target: { value: "epigraph" } });
+    await screen.findByRole("group", { name: "Edit Epigraph" });
+    await fireEvent.change(screen.getByLabelText("Add page"), { target: { value: "" } });
+  });
+
+  it("drags matter to reorder and between placements", async () => {
+    matter = [
+      matterItem({ id: "a", kind: "dedication", position: 0 }),
+      matterItem({ id: "b", kind: "epigraph", position: 1 }),
+      matterItem({ id: "c", kind: "acknowledgments", placement: "back", position: 0 }),
+    ];
+    await mount();
+    await openSection(/^Matter/);
+    const rows = () =>
+      within(screen.getByRole("list", { name: "Front matter" })).getAllByRole("listitem");
+    await fireEvent.dragStart(rows()[1]);
+    await fireEvent.dragOver(rows()[0]);
+    await fireEvent.drop(rows()[0]);
+    await waitFor(() => expect(called("reorder_matter_items")).toHaveLength(1));
+    expect(called("reorder_matter_items")[0][1].matterItemIds).toEqual(["b", "a"]);
+    // Dropping on itself changes nothing.
+    await fireEvent.dragStart(rows()[0]);
+    await fireEvent.drop(rows()[0]);
+    await fireEvent.dragEnd(rows()[0]);
+    // Into the back matter list.
+    await fireEvent.dragStart(rows()[0]);
+    await fireEvent.drop(screen.getByRole("list", { name: "Back matter" }));
+    await waitFor(() =>
+      expect(lastOf(called("update_matter_item"))?.[1].item).toMatchObject({ placement: "back" })
+    );
+    // A drop with nothing dragged is ignored.
+    await fireEvent.drop(screen.getByRole("list", { name: "Back matter" }));
+    expect(called("reorder_matter_items")).toHaveLength(1);
+  });
+
+  it("reports matter failures", async () => {
+    matter = [matterItem({ id: "a" }), matterItem({ id: "b", kind: "epigraph", position: 1 })];
+    for (const cmd of [
+      "create_matter_item",
+      "reorder_matter_items",
+      "update_matter_item",
+      "delete_matter_item",
+    ])
+      overrides[cmd] = () => {
+        throw `${cmd} failed`;
+      };
+    await mount();
+    await openSection(/^Matter/);
+    await fireEvent.change(screen.getByLabelText("Add page"), { target: { value: "custom" } });
+    await screen.findByText(/Couldn't add the page/);
+    await fireEvent.click(screen.getByRole("button", { name: "Move Epigraph up" }));
+    await screen.findByText(/Couldn't reorder the pages/);
+    await fireEvent.click(screen.getByRole("button", { name: "Dedication" }));
+    await fireEvent.click(screen.getByLabelText("Back"));
+    await screen.findByText(/Couldn't save the page/);
+    await fireEvent.click(screen.getByRole("button", { name: "Delete page" }));
+    await screen.findByText(/Couldn't delete the page/);
+    matter = [];
+  });
+
+  it("reports a failure to add the standard pages", async () => {
+    overrides.create_matter_item = () => {
+      throw "boom";
+    };
+    await mount();
+    await openSection(/^Matter/);
+    await fireEvent.click(screen.getByRole("button", { name: "Add the standard pages" }));
+    await screen.findByText(/Couldn't add the standard pages: boom/);
+  });
+
+  it("creates, edits and deletes pen-name profiles", async () => {
+    profiles = [profile({ also_by: [{ title: "Old", series: null, url: "u" }] })];
+    await mount();
+    await fireEvent.click(screen.getByRole("button", { name: "New profile" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    expect(screen.getByText("Enter a pen name to continue.")).toBeTruthy();
+    await fireEvent.input(screen.getByLabelText(/^Pen name/), {
+      target: { value: "Felicity Grimm" },
+    });
+    await fireEvent.input(screen.getByLabelText("Imprint"), { target: { value: "Greyfin Press" } });
+    await fireEvent.input(screen.getByLabelText("Website"), { target: { value: "https://a.b" } });
+    await fireEvent.input(screen.getByLabelText("Newsletter link"), {
+      target: { value: "https://a.b/n" },
+    });
+    await fireEvent.input(screen.getByLabelText("Copyright text"), {
+      target: { value: "© {year} {pen_name}" },
+    });
+    await fireEvent.input(screen.getByLabelText("Author bio"), { target: { value: "Bio one" } });
+    await fireEvent.input(screen.getByLabelText("Also by"), {
+      target: { value: "Resigned to Happiness | Cozy Hell" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(called("update_pen_name_profile")).toHaveLength(1));
+    expect(called("update_pen_name_profile")[0][1].profile).toMatchObject({
+      pen_name: "Felicity Grimm",
+      imprint: "Greyfin Press",
+      copyright_template: "© {year} {pen_name}",
+      bio_html: "<p>Bio one</p>",
+      also_by: [{ title: "Resigned to Happiness", series: "Cozy Hell", url: null }],
+    });
+    // The new profile is chosen for the edition.
+    await waitFor(() =>
+      expect((screen.getByLabelText("Pen-name profile") as HTMLSelectElement).value).toBe("pn-2")
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
+    expect((screen.getByLabelText(/^Pen name/) as HTMLInputElement).value).toBe("Felicity Grimm");
+    await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(called("update_pen_name_profile")).toHaveLength(2));
+    await fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Delete profile" }));
+    await waitFor(() => expect(called("delete_pen_name_profile")).toHaveLength(1));
+    await waitFor(() =>
+      expect((screen.getByLabelText("Pen-name profile") as HTMLSelectElement).value).toBe("")
+    );
+  });
+
+  it("reports pen-name profile failures", async () => {
+    overrides.update_pen_name_profile = () => {
+      throw "bad";
+    };
+    overrides.delete_pen_name_profile = () => {
+      throw "worse";
+    };
+    editions = [edition({ pen_name_profile_id: "pn-1" })];
+    await mount();
+    await fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    await screen.findByText(/Couldn't save the pen-name profile: bad/);
+    await fireEvent.click(screen.getByRole("button", { name: "Delete profile" }));
+    await screen.findByText(/Couldn't delete the pen-name profile: worse/);
+  });
+
+  it("exports the print PDF and reveals it", async () => {
+    vi.mocked(save).mockResolvedValueOnce(null).mockResolvedValueOnce("/books/ledger.pdf");
+    await mount();
+    await fireEvent.click(screen.getByRole("button", { name: /Export print PDF/ }));
+    expect(called("export_print_pdf")).toHaveLength(0);
+    expect(vi.mocked(save).mock.calls[0][0]).toMatchObject({
+      defaultPath: "The Starling Ledger - KDP Paperback.pdf",
+    });
+    await fireEvent.click(screen.getByRole("button", { name: /Export print PDF/ }));
+    await screen.findByText("/books/ledger.pdf");
+    expect(called("export_print_pdf")[0][1]).toEqual({
+      editionId: "ed-1",
+      path: "/books/ledger.pdf",
+    });
+    vi.mocked(revealItemInDir).mockRejectedValueOnce("gone");
+    await fireEvent.click(screen.getByRole("button", { name: "Show file" }));
+    await screen.findByText(/Couldn't show the file: gone/);
+  });
+
+  it("reports a failed export and a broken preview", async () => {
+    vi.mocked(save).mockResolvedValue("/x.pdf");
+    overrides.export_print_pdf = () => {
+      throw "no space";
+    };
+    editions = [edition({ title: 'Bad/Name?: "x"' })];
+    await mount();
+    await fireEvent.click(screen.getByRole("button", { name: /Export print PDF/ }));
+    await screen.findByText(/Couldn't export the PDF: no space/);
+    expect(lastOf(vi.mocked(save).mock.calls)![0]).toMatchObject({
+      defaultPath: "BadName x - KDP Paperback.pdf",
+    });
+  });
+
+  it("shows a preview error and blocks export", async () => {
+    overrides.preview_print_edition = () => {
+      throw "Choose a trim size first.";
+    };
+    await mount();
+    await screen.findByText("Choose a trim size first.", undefined, { timeout: 2000 });
+    expect(screen.getByRole("button", { name: /Export print PDF/ })).toHaveProperty(
+      "disabled",
+      true
+    );
+  });
+
+  it("shows an error when the ebook can't load", async () => {
+    editions = [edition({ kind: "epub", trim_size: null })];
+    overrides.get_book_ir = () => {
+      throw "no book";
+    };
+    await mount();
+    await screen.findByText("no book");
+  });
+
+  it("closes with Escape and the close button, saving first", async () => {
+    const { onClose } = await mount();
+    await fireEvent.input(screen.getByLabelText("Subtitle"), { target: { value: "S" } });
+    const dialog = screen.getByTestId("publish-workspace");
+    await fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(called("update_edition")).toHaveLength(1));
+    await fireEvent.click(screen.getByRole("button", { name: "Close Publish" }));
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+});

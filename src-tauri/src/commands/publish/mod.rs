@@ -6,6 +6,7 @@
 
 pub mod ir;
 pub mod platform;
+pub mod preview;
 pub mod print_layout;
 pub mod print_pdf;
 pub mod typst_world;
@@ -451,6 +452,28 @@ pub async fn render_print_preview(
         let layout = print_pdf::lay_out_inputs(&inputs)?;
         print_pdf::render_pngs(
             &layout.document,
+            &pages.unwrap_or_default(),
+            pixels_per_pt.unwrap_or(1.0),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The Publish workspace's live preview: the layout facts plus PNGs of the
+/// 1-based `pages` asked for (none for just the facts). An unchanged edition
+/// reuses its last layout, so scrolling only renders pages.
+#[tauri::command]
+pub async fn preview_print_edition(
+    edition_id: String,
+    pages: Option<Vec<usize>>,
+    pixels_per_pt: Option<f32>,
+    state: State<'_, AppState>,
+) -> CmdResult<preview::PrintPreview> {
+    let inputs = print_inputs(&state, &edition_id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        preview::preview(
+            &inputs,
             &pages.unwrap_or_default(),
             pixels_per_pt.unwrap_or(1.0),
         )
