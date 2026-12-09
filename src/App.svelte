@@ -42,6 +42,7 @@
   import type { ProseDocument } from "./lib/utils/proseSearch";
   import type { Project, ExportResult, Chapter, Scene, Beat } from "./lib/types";
   import { t } from "./lib/i18n";
+  import { closesPublish, publishYields } from "./lib/components/publish/menuYield";
 
   let { onReady }: { onReady?: () => void } = $props();
   let initialProjectsLoaded = $state(false);
@@ -426,6 +427,7 @@
     const def = COMMAND_DEFS.find((item) => item.id === id);
     if (def?.requiresProject && !currentProject.value) return;
     if (def?.requiresSourcePath && !currentProject.value?.source_path) return;
+    if (showPublish && closesPublish(id)) showPublish = false; // Arnora Writer
     if (handleImportCommand(id)) return;
     switch (id) {
       case "new_project":
@@ -541,7 +543,7 @@
   function blockedByModal(id: string | null | undefined) {
     if (id === "quit") return false;
     if (showSettings) return true;
-    return isModalOpen((modal) => modal.matches(FIND_DIALOG));
+    return isModalOpen((modal) => modal.matches(FIND_DIALOG) || publishYields(modal));
   }
 
   function handleKeydown(event: KeyboardEvent) {

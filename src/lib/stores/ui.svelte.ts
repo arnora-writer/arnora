@@ -25,6 +25,7 @@ import {
   initTheme,
 } from "../utils/theme";
 import { t } from "../i18n";
+import { brand } from "$lib/arnora/brand";
 
 export type View = "start" | "editor";
 export type Panel = "sidebar" | "editor" | "references";
@@ -248,7 +249,7 @@ class UIStore {
   }
 
   showError(message: string) {
-    this._toast = { id: ++this._toastIdCounter, message };
+    this._toast = { id: ++this._toastIdCounter, message: brand(message) }; // Arnora Writer
   }
 
   clearToast() {

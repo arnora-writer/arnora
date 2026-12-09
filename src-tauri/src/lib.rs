@@ -19,6 +19,7 @@
 //! See `docs/ARCHITECTURE.md` for a full overview of the system.
 
 mod app_quit;
+mod brand; // Arnora Writer: native labels say "Arnora Writer", not "kindling".
 pub mod commands;
 pub mod db;
 pub mod detect;
@@ -400,6 +401,7 @@ pub fn run() {
             commands::publish::render_print_preview,
             commands::publish::docx_import::preview_docx_import,
             commands::publish::docx_import::import_docx,
+            commands::publish::docx_import::markdown_is_manuscript,
             commands::get_tags,
             commands::create_tag,
             commands::update_tag,

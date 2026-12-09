@@ -339,7 +339,7 @@ pub fn menu_strings(locale: &str) -> &'static MenuStrings {
 pub fn create_menu(app: &AppHandle<Wry>, bindings: &BTreeMap<String, String>) -> tauri::Result<()> {
     let l = menu_strings(menu_locale(app));
     let command = |id: &str, label: &str| {
-        let mut item = MenuItemBuilder::new(label).id(id);
+        let mut item = MenuItemBuilder::new(crate::brand::brand(label)).id(id);
         if let Some(binding) = bindings.get(id).filter(|value| !value.is_empty()) {
             item = item.accelerator(binding.replace("Mod+", "CmdOrCtrl+"));
         }

@@ -304,6 +304,7 @@
   aria-labelledby="publish-workspace-title"
   class="publish-workspace app-dialog-surface"
   data-testid="publish-workspace"
+  aria-busy={exporting || undefined}
   oncancel={(event) => {
     event.preventDefault();
     if (!exporting) close();

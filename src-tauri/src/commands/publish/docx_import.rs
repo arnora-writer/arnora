@@ -39,10 +39,19 @@ pub async fn import_docx(
     options: Option<DocxOptions>,
     state: State<'_, AppState>,
 ) -> Result<Project, String> {
-    let parsed = docx::parse_docx(&path, options.as_ref()).map_err(|e| e.to_string())?;
+    let parsed = docx::parse_manuscript(&path, options.as_ref()).map_err(|e| e.to_string())?;
     let mut conn = state.db.lock().map_err(|e| e.to_string())?;
     insert_docx(&mut conn, &parsed)?;
     Ok(parsed.project)
+}
+
+/// Whether a Markdown file is a manuscript (prose) rather than an outline.
+/// Manuscripts go through the mapping preview (`preview_docx_import` and
+/// `import_docx` read `.md` files too); outlines keep Kindling's beat import.
+#[tauri::command]
+pub async fn markdown_is_manuscript(path: String) -> Result<bool, String> {
+    let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    Ok(docx::looks_like_manuscript(&text))
 }
 
 #[cfg(test)]
@@ -124,6 +133,52 @@ mod tests {
             .blocks
             .iter()
             .any(|b| matches!(b, Block::List { ordered: true, .. })));
+    }
+
+    #[test]
+    fn an_imported_markdown_manuscript_reaches_the_book_ir() {
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/markdown/manuscript.md");
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys = ON").unwrap();
+        initialize_schema(&conn).unwrap();
+        let parsed = docx::parse_manuscript(&path, None).unwrap();
+        insert_docx(&mut conn, &parsed).unwrap();
+
+        let book = ir::build_book(&conn, &parsed.project.id).unwrap();
+        let chapters: Vec<&ir::ChapterIr> = book
+            .sections
+            .iter()
+            .filter_map(|s| match s {
+                Section::Chapter(c) => Some(c),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(chapters.len(), 2);
+        assert_eq!(chapters[0].title, "The Long Street");
+        let italic = chapters[0].blocks.iter().any(|b| match b {
+            Block::Paragraph { inlines, .. } => inlines
+                .iter()
+                .any(|i| matches!(i, Inline::Text(r) if r.italic && r.text == "north side first")),
+            _ => false,
+        });
+        assert!(italic);
+        assert!(chapters[0]
+            .blocks
+            .iter()
+            .any(|b| matches!(b, Block::SceneBreak { .. })));
+        // No beats: the prose is the scene's own text.
+        assert!(db::get_beats(&conn, &parsed.scenes[0].id)
+            .unwrap()
+            .is_empty());
+
+        assert!(tauri::async_runtime::block_on(markdown_is_manuscript(
+            path.to_string_lossy().to_string()
+        ))
+        .unwrap());
+        assert!(
+            tauri::async_runtime::block_on(markdown_is_manuscript("/no/such.md".into())).is_err()
+        );
     }
 
     #[test]

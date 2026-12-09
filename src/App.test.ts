@@ -1462,3 +1462,22 @@ it.each(["scene", "project", "other control", "unmount"])(
     other.remove();
   }
 );
+
+// Arnora Writer: the Publish workspace used to swallow New Project and Close Project.
+it("runs New Project and Close Project from the menu while Publish is open", async () => {
+  render(App);
+  await menu("publish");
+  await waitFor(() => expect(screen.getByTestId("publish-workspace")).toBeTruthy());
+  await menu("new_project");
+  await waitFor(() => expect(screen.queryByTestId("publish-workspace")).toBeNull());
+  expect(screen.getByRole("dialog", { name: /new project/i })).toBeTruthy();
+});
+
+it("closes the project from the menu while Publish is open", async () => {
+  render(App);
+  await menu("publish");
+  await waitFor(() => expect(screen.getByTestId("publish-workspace")).toBeTruthy());
+  await menu("close_project");
+  await waitFor(() => expect(currentProject.value).toBeNull());
+  expect(screen.queryByTestId("publish-workspace")).toBeNull();
+});
