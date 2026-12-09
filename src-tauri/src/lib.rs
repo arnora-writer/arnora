@@ -19,6 +19,7 @@
 //! See `docs/ARCHITECTURE.md` for a full overview of the system.
 
 mod app_quit;
+mod brand; // Arnora Writer: native labels say "Arnora Writer", not "kindling".
 pub mod commands;
 pub mod db;
 pub mod detect;
