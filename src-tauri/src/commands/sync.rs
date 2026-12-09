@@ -126,6 +126,7 @@ fn reimport_project_with_connection(
             }
         }
         crate::models::SourceType::Markdown => {
+            crate::parsers::docx::refuse_manuscript_reimport(source_path)?; // Arnora Writer
             let md_parsed = parse_markdown_outline(source_path).map_err(|e| e.to_string())?;
             crate::parsers::ParsedPlottr {
                 project: md_parsed.project,
@@ -425,6 +426,7 @@ pub(super) fn get_sync_preview_with_connection(
             }
         }
         crate::models::SourceType::Markdown => {
+            crate::parsers::docx::refuse_manuscript_reimport(source_path)?; // Arnora Writer
             let md_parsed = parse_markdown_outline(source_path).map_err(|e| e.to_string())?;
             crate::parsers::ParsedPlottr {
                 project: md_parsed.project,
@@ -1201,6 +1203,7 @@ fn apply_reviewed_sync(
             }
         }
         crate::models::SourceType::Markdown => {
+            crate::parsers::docx::refuse_manuscript_reimport(source_path)?; // Arnora Writer
             let md_parsed = parse_markdown_outline(source_path).map_err(|e| e.to_string())?;
             crate::parsers::ParsedPlottr {
                 project: md_parsed.project,

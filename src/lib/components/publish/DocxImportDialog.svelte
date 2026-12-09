@@ -4,6 +4,7 @@
     docxApi,
     docxImport,
     droppedNotes,
+    isMarkdownPath,
     type DocxOptions,
     type DocxPreview,
     type HeadingRole,
@@ -33,10 +34,16 @@
   let request = 0;
 
   const fileName = $derived(path ? (path.split(/[\\/]/).pop() ?? path) : "");
+  const markdown = $derived(path ? isMarkdownPath(path) : false);
   const notes = $derived(preview ? droppedNotes(preview) : []);
   const blankHelper = $derived.by(() => {
     if (!preview) return "";
     const { single_blank_runs: one, multi_blank_runs: many } = preview;
+    if (markdown) {
+      if (one + many === 0)
+        return "Paragraphs are separated by one empty line, as usual in Markdown.";
+      return `Besides the usual empty line between paragraphs, found ${one} extra empty line${one === 1 ? "" : "s"} and ${many} run${many === 1 ? "" : "s"} of two or more.`;
+    }
     if (one + many === 0) return "The file has no empty lines between paragraphs.";
     return `Found ${one} single empty line${one === 1 ? "" : "s"} and ${many} run${many === 1 ? "" : "s"} of two or more between paragraphs.`;
   });
@@ -94,6 +101,19 @@
     }
   }
 
+  async function runOutlineImport() {
+    if (!path) return;
+    importing = true;
+    try {
+      const project = await docxApi.importOutline(path);
+      docxImport.finish(project);
+    } catch (e) {
+      error = `Couldn't import the outline: ${e}`;
+    } finally {
+      importing = false;
+    }
+  }
+
   function cancel() {
     if (docxImport.path) docxImport.finish(null);
   }
@@ -107,7 +127,7 @@
 <Dialog
   bind:open
   wide
-  title="Import a Word document"
+  title={markdown ? "Import a Markdown manuscript" : "Import a Word document"}
   subtitle={fileName ? `${fileName}. Check how its headings map to your book.` : ""}
   onClose={cancel}
 >
@@ -153,8 +173,12 @@
         />
       </div>
       <p class="ka-help">
-        Lines such as ***, # and ⁂, and paragraphs styled as a scene break, always start a new
-        scene.
+        {#if markdown}
+          Lines such as ***, ---, # and ⁂ always start a new scene.
+        {:else}
+          Lines such as ***, # and ⁂, and paragraphs styled as a scene break, always start a new
+          scene.
+        {/if}
       </p>
 
       {#if preview.front_matter_paragraphs > 0}
@@ -190,6 +214,16 @@
   </div>
   {#snippet footer()}
     <Button variant="ghost" disabled={importing} onclick={() => (open = false)}>Cancel</Button>
+    {#if markdown}
+      <Button
+        variant="ghost"
+        disabled={importing}
+        onclick={runOutlineImport}
+        data-testid="docx-import-outline"
+      >
+        Import as an outline instead
+      </Button>
+    {/if}
     <Button
       busy={importing}
       disabled={!preview || loading || preview.chapter_count === 0}

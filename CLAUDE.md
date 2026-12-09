@@ -20,6 +20,9 @@ still applies, with these additions:
   dependency, capability, config block and the launch-time check). Kindling's endpoint
   would replace this fork with stock Kindling. Don't re-add it unless it points at
   Arnora Writer's own releases with Arnora Writer's own signing key.
+- **Native strings.** `src-tauri/src/brand.rs` renames "kindling" in menu labels (hooked
+  once in `menu.rs`), and `ui.showError` runs `brand()` on backend error text, so Kindling's
+  string tables stay as they are.
 - **No Send Feedback.** Kindling's feedback dialog posted to Kindling's own server, so the
   Help menu item, About button, dialog and `submit_feedback` registration are removed.
   `commands/feedback.rs` is kept only for easier upstream merges. Don't re-register it.
@@ -60,6 +63,9 @@ still applies, with these additions:
   - `src-tauri/src/parsers/docx/`: the Word / Google Docs `.docx` importer (Phase 5), with
     its commands in `commands/publish/docx_import.rs` and the mapping preview in
     `src/lib/components/publish/DocxImportDialog.svelte`. Fixtures: `src-tauri/tests/fixtures/docx/`.
+    Markdown manuscripts share it: `parsers/docx/markdown.rs` reads `.md` prose into the same
+    paragraphs, `markdown_is_manuscript` tells a manuscript from Kindling's outline format,
+    and only outlines keep Kindling's beat import (`parsers/markdown.rs`, left untouched).
   - `commands/publish/preflight.rs` (Phase 6): print and ebook preflight. Errors block
     export, warnings don't. Platform limits come from the platform TOML; page checks read
     invisible `<pf>` markers that `book.typ` places at headings, scene breaks and chapter
@@ -231,7 +237,7 @@ missing, so bump, generate, hand-edit and commit the section before tagging.
 ## The IPC boundary (Rust ↔ TypeScript)
 
 Rust and TypeScript are maintained independently and **nothing checks their
-agreement at build time**. Currently 198 `#[tauri::command]` functions, 197
+agreement at build time**. Currently 199 `#[tauri::command]` functions, 198
 registered (`submit_feedback` is left unregistered on purpose). Three things must line
 up for every command:
 

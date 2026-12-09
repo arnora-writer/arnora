@@ -66,7 +66,29 @@ export const docxApi = {
     invoke<DocxPreview>("preview_docx_import", { path, options }),
   import: (path: string, options: DocxOptions | null) =>
     invoke<Project>("import_docx", { path, options }),
+  /** Kindling's outline import: headings and beats, no prose. */
+  importOutline: (path: string) => invoke<Project>("import_markdown", { path }),
 };
+
+/** True for a Markdown path, which the same preview reads as a manuscript. */
+export function isMarkdownPath(path: string): boolean {
+  return /\.(md|markdown|txt)$/i.test(path);
+}
+
+/**
+ * Whether a Markdown file is a manuscript (prose paragraphs) rather than an
+ * outline. Kindling imports Markdown as an outline, making every paragraph a
+ * beat; manuscripts come here instead. If the check fails, the outline import
+ * runs and reports its own error.
+ */
+export async function isMarkdownManuscript(path: string): Promise<boolean> {
+  try {
+    return await invoke<boolean>("markdown_is_manuscript", { path });
+  } catch (e) {
+    console.error("Couldn't check the Markdown file:", e);
+    return false;
+  }
+}
 
 interface Pending {
   path: string;

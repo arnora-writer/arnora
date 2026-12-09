@@ -10,6 +10,7 @@
 //! [`preview`] reports what an import would create, with the heading-level
 //! mapping it chose, so the writer can adjust [`DocxOptions`] before
 //! [`parse_docx`] builds the project.
+mod markdown;
 mod read;
 mod xml;
 
@@ -24,6 +25,7 @@ use thiserror::Error;
 
 use crate::models::{Chapter, EditorMode, Project, Scene, SourceType};
 
+pub use markdown::looks_like_manuscript;
 pub use read::Dropped;
 use read::{Marks, ParaKind, Paragraph, Piece};
 
@@ -540,7 +542,10 @@ struct Analysis {
 }
 
 fn analyse(bytes: &[u8], options: Option<&DocxOptions>) -> Result<Analysis, DocxError> {
-    let doc = read::read_document(bytes)?;
+    Ok(analyse_document(read::read_document(bytes)?, options))
+}
+
+fn analyse_document(doc: read::Document, options: Option<&DocxOptions>) -> Analysis {
     let mut paragraphs = doc.paragraphs;
     let from_text = detect_text_headings(&mut paragraphs);
     let mut effective = options.cloned().unwrap_or_default();
@@ -556,13 +561,13 @@ fn analyse(bytes: &[u8], options: Option<&DocxOptions>) -> Result<Analysis, Docx
         })
         .collect();
     effective.heading_roles.retain(|l, _| present.contains(l));
-    Ok(Analysis {
+    Analysis {
         paragraphs,
         dropped: doc.dropped,
         core_title: doc.title,
         from_text,
         options: effective,
-    })
+    }
 }
 
 fn file_stem(path: &Path) -> String {
@@ -721,10 +726,71 @@ pub fn parse_docx<P: AsRef<Path>>(
     )
 }
 
+/// Whether `path` is a Markdown file (by extension), read by the manuscript
+/// reader instead of as a Word package.
+fn is_markdown(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| matches!(e.to_ascii_lowercase().as_str(), "md" | "markdown" | "txt"))
+}
+
+/// Parse Markdown manuscript text: the same outline, prose and preview as a
+/// Word file, with a Markdown source.
+pub fn parse_markdown_manuscript_text(
+    text: &str,
+    name: &str,
+    source_path: Option<String>,
+    options: Option<&DocxOptions>,
+) -> ParsedDocx {
+    let md = markdown::read_markdown(text);
+    let analysis = analyse_document(md.document, options);
+    let mut parsed = assemble(&analysis, name.to_string(), source_path);
+    parsed.project.source_type = SourceType::Markdown;
+    parsed.project.author_pen_name = md.front_matter.author;
+    for level in &mut parsed.preview.levels {
+        if !analysis.from_text {
+            level.label = match level.level {
+                0 => "Title line (#)".to_string(),
+                n => format!("{} headings", "#".repeat(n as usize)),
+            };
+        }
+    }
+    parsed
+}
+
+/// Sync re-reads a Markdown source as an outline, which would turn a
+/// manuscript's prose into beats. Refuse until manuscript re-import exists.
+pub fn refuse_manuscript_reimport<P: AsRef<Path>>(path: P) -> Result<(), String> {
+    match std::fs::read_to_string(path) {
+        Ok(text) if looks_like_manuscript(&text) => {
+            Err("Markdown manuscript re-import isn't available yet".to_string())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Parse a Word file, or a Markdown manuscript when the path ends in `.md`.
+pub fn parse_manuscript<P: AsRef<Path>>(
+    path: P,
+    options: Option<&DocxOptions>,
+) -> Result<ParsedDocx, DocxError> {
+    let path = path.as_ref();
+    if !is_markdown(path) {
+        return parse_docx(path, options);
+    }
+    let text = std::fs::read_to_string(path)?;
+    Ok(parse_markdown_manuscript_text(
+        &text,
+        &file_stem(path),
+        Some(path.to_string_lossy().to_string()),
+        options,
+    ))
+}
+
 /// What [`parse_docx`] would create with these options.
 pub fn preview<P: AsRef<Path>>(
     path: P,
     options: Option<&DocxOptions>,
 ) -> Result<DocxPreview, DocxError> {
-    parse_docx(path, options).map(|parsed| parsed.preview)
+    parse_manuscript(path, options).map(|parsed| parsed.preview)
 }
